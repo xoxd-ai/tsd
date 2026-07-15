@@ -63,7 +63,7 @@
     "vite": "^5.0.0 || ^6.0.0"
   },
   "dependencies": {
-    "@grpc/grpc-js": "^1.9.0",
+    "@grpc/grpc-js": "^1.13.5",
     "@grpc/proto-loader": "^0.7.0",
     "cors": "^2.8.5",
     "express": "^5.1.0"
