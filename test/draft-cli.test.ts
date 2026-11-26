@@ -1,0 +1,176 @@
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { runDraft, type DraftIO } from '../src/cli/draft.ts';
+import type { DraftFile } from '../src/index.ts';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const FIXTURES = path.join(HERE, 'fixtures');
+
+/** A fresh copy of the fixture app (config, locales, drafts, translations) in a temp folder. */
+function app(): string {
+	const root = mkdtempSync(path.join(process.env.TEST_TMPDIR ?? tmpdir(), 'tsd-draft-'));
+	cpSync(FIXTURES, root, { recursive: true });
+	return path.join(root, 'app');
+}
+
+function io(cwd: string, extra: Partial<DraftIO> = {}) {
+	const out: string[] = [];
+	const err: string[] = [];
+	return {
+		out,
+		err,
+		io: {
+			cwd,
+			env: {},
+			stdout: (s: string) => out.push(s),
+			stderr: (s: string) => err.push(s),
+			now: () => new Date('2026-11-26T12:00:00Z'),
+			...extra,
+		} satisfies DraftIO,
+	};
+}
+
+const drafts = (dir: string, l: string): DraftFile => JSON.parse(readFileSync(path.join(dir, 'drafts', `${l}.json`), 'utf8'));
+
+describe('tsd draft', () => {
+	it('TSD-040 --list names each locale’s missing and stale keys and writes nothing; --check fails while gaps remain', async () => {
+		const dir = app();
+		const a = io(dir);
+		expect(await runDraft(['--list'], a.io)).toBe(0);
+		const text = a.out.join('');
+		expect(text).toContain('so\t6 missing\t1 stale');
+		expect(text).toContain('  stale\tnav.home');
+		// fr has its own catalogue for 5 of 7 keys.
+		expect(text).toContain('fr\t2 missing\t0 stale');
+		expect(text).toContain('ar\t7 missing\t0 stale');
+		expect(text).not.toContain('en-XA');
+		expect(existsSync(path.join(dir, 'drafts', 'fr.json'))).toBe(false);
+		expect(await runDraft(['--check', '--locale', 'fr'], io(dir).io)).toBe(1);
+		expect(await runDraft(['--locale', 'xx'], io(dir).io)).toBe(2);
+	});
+
+	it('TSD-041 the file provider fills the gaps, writes drafts marked draft with their source, and keeps placeholders', async () => {
+		const dir = app();
+		const a = io(dir);
+		const code = await runDraft(['--provider', 'file', '--file', 'translations.json'], a.io);
+		// fr's "Rechercher {q}" invents a placeholder and ar lacks four keys: both are reported, not written.
+		expect(code).toBe(1);
+		expect(a.err.join('')).toContain('fr\tcommon.search: no usable translation');
+		const so = drafts(dir, 'so');
+		expect(so.tsd).toBe('drafts/1');
+		expect(Object.keys(so.entries)).toEqual([
+			'nav.home',
+			'nav.about',
+			'common.asOf',
+			'common.search',
+			'card.units',
+			'error.whereNext',
+			'draft.label',
+		]);
+		expect(so.entries['nav.home']).toEqual({
+			state: 'draft',
+			text: 'Bogga hore',
+			source: 'Home',
+			provider: 'file',
+			at: '2026-11-26T12:00:00.000Z',
+		});
+		// Somali has one and other; each takes its own English form.
+		expect(so.entries['card.units']!.text).toEqual({ one: '{count} guri', other: '{count} guri' });
+		expect(so.entries['card.units']!.source).toEqual({ one: '{count} unit', other: '{count} units' });
+		const fr = drafts(dir, 'fr');
+		expect(Object.keys(fr.entries)).toEqual(['nav.about']);
+		const ar = drafts(dir, 'ar');
+		expect(Object.keys(ar.entries)).toEqual(['nav.about', 'common.search', 'draft.label']);
+		// A second run finds only the gaps the provider could not fill.
+		const b = io(dir);
+		await runDraft(['--list'], b.io);
+		expect(b.out.join('')).toContain('so\t0 missing\t0 stale');
+		expect(b.out.join('')).toContain('ar\t4 missing\t0 stale');
+	});
+
+	it('TSD-042 an Arabic plural is drafted for each of its six categories from the matching English form', async () => {
+		const dir = app();
+		writeFileSync(
+			path.join(dir, 'translations.json'),
+			JSON.stringify({ ar: { 'card.units#one': 'وحدة {count}', 'card.units#other': '{count} وحدات' } }),
+		);
+		await runDraft(['--provider', 'file', '--file', 'translations.json', '--locale', 'ar'], io(dir).io);
+		expect(drafts(dir, 'ar').entries['card.units']!.text).toEqual({
+			zero: '{count} وحدات',
+			one: 'وحدة {count}',
+			two: '{count} وحدات',
+			few: '{count} وحدات',
+			many: '{count} وحدات',
+			other: '{count} وحدات',
+		});
+	});
+
+	it('TSD-043 translate-refine posts each text to the lane 4 entry from --endpoint or TSD_TRANSLATE_URL, and polls a pending one', async () => {
+		const dir = app();
+		const calls: { method: string; url: string; auth: string | null; body: Record<string, unknown> | null }[] = [];
+		let n = 0;
+		const sent = new Map<string, string>();
+		const fakeFetch = (async (url: string, init: RequestInit = {}) => {
+			const h = new Headers(init.headers);
+			const body = init.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null;
+			calls.push({ method: init.method ?? 'GET', url, auth: h.get('authorization'), body });
+			const json = (status: number, doc: object) =>
+				new Response(JSON.stringify(doc), { status, headers: { 'content-type': 'application/json' } });
+			if (body) {
+				const id = `r${++n}`;
+				const text = String(body.text);
+				sent.set(id, text);
+				// The fourth text is still running when the wait ends; the Somali draft.label fails.
+				if (n === 4) return json(202, { schema: 'cade.translate-result/v1', request_id: id, status: 'pending', label: 'draft' });
+				if (text.startsWith('machine draft')) return json(200, { request_id: id, status: 'failed', label: 'draft', text: null });
+				return json(200, { schema: 'cade.translate-result/v1', request_id: id, status: n % 2 ? 'refined' : 'unchecked', engine: 'refine', label: 'draft', text: `«${text}»` });
+			}
+			const id = url.split('/').pop()!;
+			return json(200, { request_id: id, status: 'fallback', engine: 'libretranslate', label: 'draft', text: `«${sent.get(id)}» (mt)` });
+		}) as unknown as typeof fetch;
+		const none = io(dir, { fetch: fakeFetch });
+		expect(await runDraft(['--locale', 'so'], none.io)).toBe(2);
+		expect(none.err.join('')).toContain('TSD_TRANSLATE_URL');
+		const a = io(dir, {
+			fetch: fakeFetch,
+			pollMs: 1,
+			env: { TSD_TRANSLATE_URL: 'http://translate.invalid/v1/translate/', TSD_TRANSLATE_BEARER: 'test-bearer' },
+		});
+		// draft.label failed, so the run reports it and exits 1.
+		expect(await runDraft(['--locale', 'so', '--batch', '3'], a.io)).toBe(1);
+		const posts = calls.filter((c) => c.method === 'POST');
+		expect(posts).toHaveLength(8);
+		expect(posts.every((c) => c.url === 'http://translate.invalid/v1/translate')).toBe(true);
+		expect(posts.every((c) => c.auth === 'Bearer test-bearer')).toBe(true);
+		expect(posts.map((c) => c.body!.text)).toContain('As of {date}');
+		expect(posts[0]!.body).toEqual({ source: 'en', target: 'so', text: 'Home', wait_ms: 20000 });
+		const gets = calls.filter((c) => c.method === 'GET');
+		expect(gets.map((c) => c.url)).toEqual(['http://translate.invalid/v1/translate/r4']);
+		const so = drafts(dir, 'so');
+		expect(Object.keys(so.entries)).not.toContain('draft.label');
+		expect(so.entries['nav.home']).toMatchObject({ text: '«Home»', provider: 'translate-refine refined/refine', state: 'draft' });
+		expect(Object.values(so.entries).map((e) => e.provider)).toContain('translate-refine fallback/libretranslate');
+		const b = io(dir, { fetch: fakeFetch });
+		expect(await runDraft(['--locale', 'fr', '--endpoint', 'http://other.invalid/v1/translate'], b.io)).toBe(0);
+		expect(calls.at(-1)!.url).toBe('http://other.invalid/v1/translate');
+		expect(calls.at(-1)!.auth).toBeNull();
+	});
+
+	// Bazel sets TSD_CLI_BIN to the tsc output; a bare vitest run has no build to spawn.
+	it.skipIf(!process.env.TSD_CLI_BIN)('TSD-044 the built bin runs under Node with a TypeScript config', () => {
+		const bin = process.env.TSD_CLI_BIN!;
+		const dir = app();
+		const r = spawnSync(process.execPath, [path.resolve(bin), 'draft', '--provider', 'file', '--file', 'translations.json', '--locale', 'so'], {
+			cwd: dir,
+			encoding: 'utf8',
+		});
+		expect(r.stderr).not.toMatch(/Error/);
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain('so\t7 drafted');
+		expect(drafts(dir, 'so').entries['nav.home']!.state).toBe('draft');
+	});
+});

@@ -1,0 +1,174 @@
+# TSd v1
+
+`@tinyland/tsd` is a typed translation catalogue for SvelteKit, built at
+compile time. It grew out of PHR's catalogue (healthy-neighborhoods
+`src/lib/i18n`) and serves xoxd.ai, PHR and the translator's UI. TSd 0.2.0,
+which translated pages at run time, is in `archive/v0`. Linear: TIN-8889.
+
+| Part | Entry | Holds |
+| --- | --- | --- |
+| Core | `@tinyland/tsd` | `createCatalogue`, translators, review state, locale resolution, paths, pinned day forms, pseudolocales |
+| Kit | `@tinyland/tsd/kit` | `localeHandle`, `localeMatcher`, `localeEntries` |
+| Svelte | `@tinyland/tsd/svelte` | `Bdi`, `LocaleSwitcher`, `i18nContext` |
+| CLI | `tsd draft`, `@tinyland/tsd/cli` | lists missing keys and fills them through a translate provider |
+
+Peers: `svelte` ^5.57 and, for the Kit entry, `@sveltejs/kit` ^3.
+
+## Catalogue
+
+The source catalogue is English and declared `as const`. Its keys are the
+only keys. Every other locale is a `Partial` of it and falls back to English
+per key.
+
+```ts
+import { createCatalogue, LEWISTON_LOCALES } from '@tinyland/tsd';
+import { en } from './messages/en.ts';
+import { so } from './messages/so.ts';
+import soDrafts from './drafts/so.json';
+
+export const cat = createCatalogue({
+	source: en,
+	sourceLocale: 'en',
+	locales: LEWISTON_LOCALES,
+	messages: { so },
+	drafts: { so: soDrafts },
+	reviewed: { so: ['nav.home'] },
+});
+
+cat.translator('so').t('card.units', { count: 3 });
+```
+
+`t` is typed. An unknown key, a missing placeholder and a count that is not a
+number fail the type check. A plural message is an object of CLDR forms that
+`Intl.PluralRules` picks from on `count`. A fallback message takes the English
+rule, since its words are English. In an RTL locale each interpolated value
+is isolated with U+2068 and U+2069.
+
+`parts(key, params)` returns text parts and `{ slot }` parts for the
+placeholders left unfilled. A page renders a link in place of a slot, so each
+language keeps its own word order.
+
+## Locales
+
+`LEWISTON_LOCALES` holds PHR's six languages and two pseudolocales.
+
+| Code | Language | dir | Intl tag |
+| --- | --- | --- | --- |
+| `en` | English | ltr | `en-US` |
+| `so` | Soomaali | ltr | `so` |
+| `fr` | Français | ltr | `fr` |
+| `pt` | Português | ltr | `pt-PT` |
+| `ar` | العربية | rtl | `ar-u-nu-latn` |
+| `es` | Español | ltr | `es-US` |
+| `en-XA` | accented and 35 percent longer, for overflow | ltr | `en-US` |
+| `ar-XB` | each word forced right to left | rtl | `ar-u-nu-latn` |
+
+Arabic keeps Western digits so numbers match the ids printed beside them.
+Portuguese uses `pt-PT`, whose plural rule gives 0 the plural form.
+
+`fmt.date` writes a day from month names and patterns pinned in
+`src/core/format.ts`. It does not read the runtime's date data. Chrome has
+no Somali data, so a day read from its Intl turns English after the page
+loads. `test/format.test.ts` holds each pinned form equal to Node's output.
+
+## Review state
+
+Each string in each locale has a state: `source`, `reviewed`, `draft` or
+`fallback`. A catalogue text is a draft until its key is listed in
+`reviewed`. Every `tsd draft` entry is a draft. A draft whose English source
+has changed since it was written is stale: the English shows until it is
+drafted again.
+
+```svelte
+{@const e = i18n.entry('hero.title')}
+<h1 lang={e.lang}>{e.text}</h1>
+{#if e.state === 'draft'}<small>{i18n.t('tsd.draftLabel')}</small>{/if}
+```
+
+Here `tsd.draftLabel` is a key the site defines, such as "machine draft,
+review pending". `cat.coverage(locale)` counts the keys in each state.
+
+## Choosing the locale
+
+`cat.resolveLocale(signals)` reads the signals in the catalogue's `order`.
+The default order is the URL prefix (`/so/about`), then the `tsd_lang`
+cookie, then `?lang=`. `'accept'` adds Accept-Language in q order. PHR passes
+`order: ['query', 'cookie', 'accept']`. A pseudolocale is reachable only
+through `?lang=`.
+
+| Helper | Does |
+| --- | --- |
+| `splitPath`, `localizePath` | strip or set a locale prefix. The source locale has none unless `prefixSource` is set |
+| `entries(paths)` | every switcher locale's version of each path, for prerendering |
+| `htmlAttrs`, `fillHtml` | `lang` and `dir` for the html element, or the `%lang%` and `%dir%` slots in `app.html` filled |
+| `chooseLanguage`, `returnPath` | a switcher POST: the locale and a same-origin path to return to |
+
+In SvelteKit 3:
+
+```ts
+// src/hooks.server.ts
+export const handle: Handle = localeHandle(cat);
+// src/params.ts
+export const params = defineParams({ lang: localeMatcher(cat) });
+// src/routes/[[lang=lang]]/+layout.ts
+export const prerender = true;
+export const entries = () => localeEntries(cat);
+```
+
+`localeHandle` sets `event.locals.locale` and fills `<html lang="%lang%"
+dir="%dir%"`. During prerendering it reads the path only, because Kit forbids
+`url.searchParams` there.
+
+## Components
+
+`Bdi` wraps a data value, such as an address or an account id, so its own
+direction cannot reorder the sentence around it. Data values are never
+translated.
+
+`LocaleSwitcher` takes `items` from `switcherItems(cat, locale, { path, mark })`.
+Each language shows in its own name and direction. A draft language carries
+its mark, worded in that language. `mode="link"` links each language's
+version of the page, for a prerendered site. `mode="form"` posts to `action`,
+so it works without JavaScript. It ships no CSS. Style it through `class` and
+the `data-tsd-*` attributes, and hide `[data-tsd-label]` visually.
+
+## tsd draft
+
+```sh
+tsd draft --list                       # gaps per locale, writes nothing
+tsd draft --check                      # the same, exit 1 while any gap remains
+TSD_TRANSLATE_URL=https://.../v1/translate tsd draft --locale so,fr
+tsd draft --provider file --file translations.json
+```
+
+The config is `tsd.config.ts`, `.mjs` or `.js`. Its default export names
+`source`, `sourceLocale`, `locales`, `messages`, `reviewed`, an optional
+`glossary` and the `drafts` folder. A gap is a key missing from a locale, or a
+draft whose source changed. The command fills gaps and writes
+`<drafts>/<locale>.json` (`tsd: "drafts/1"`). Each entry keeps its text, the
+source it translates, the provider and the time, with `state: "draft"`.
+
+A translation that is empty, or whose placeholders differ from its source, is
+refused and reported, and the run exits 1. A plural message is drafted for
+each of the target's CLDR categories from the matching English form.
+
+| Provider | Reads |
+| --- | --- |
+| `translate-refine` (default) | the TIN-8889 lane 4 entry: `POST {source, target, text, glossary, wait_ms}`, then `GET <endpoint>/<request_id>` while pending. The URL comes from `--endpoint` or `TSD_TRANSLATE_URL`, a bearer from `TSD_TRANSLATE_BEARER` |
+| `file` | `{ "<locale>": { "<key or key#form>": "text" } }` |
+
+## Build and test
+
+Bazel 8 with Bzlmod, rules_js and aspect_rules_ts. Every module comes from
+the Bazel Central Registry.
+
+```sh
+bazel build //:pkg      # the npm package
+bazel test //...        # vitest, the package smoke test, the type check
+```
+
+A consumer links the package with `bazel_dep(name = "tsd", version = "1.0.0")`
+and `npm_link_package(name = "node_modules/@tinyland/tsd", src = "@tsd//:pkg")`.
+
+`compat/phr/run.sh` runs PHR's own i18n tests with PHR's core files replaced
+by the shims in `compat/phr/shims`, which re-export this package.

@@ -1,0 +1,68 @@
+{
+  "name": "@tinyland/tsd",
+  "version": "1.0.0",
+  "description": "A typed compile-time translation catalogue for SvelteKit: per-key fallback, plurals, RTL, review state and a build-time draft command",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@10.13.1",
+  "sideEffects": false,
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "tsd": "./dist/cli/main.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./kit": {
+      "types": "./dist/kit/index.d.ts",
+      "default": "./dist/kit/index.js"
+    },
+    "./cli": {
+      "types": "./dist/cli/draft.d.ts",
+      "default": "./dist/cli/draft.js"
+    },
+    "./svelte": {
+      "types": "./dist/svelte/index.d.ts",
+      "svelte": "./dist/svelte/index.js",
+      "default": "./dist/svelte/index.js"
+    },
+    "./svelte/context": {
+      "types": "./dist/svelte/context.d.ts",
+      "default": "./dist/svelte/context.js"
+    },
+    "./svelte/*.svelte": {
+      "types": "./dist/svelte/*.svelte.d.ts",
+      "svelte": "./dist/svelte/*.svelte",
+      "default": "./dist/svelte/*.svelte"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "peerDependencies": {
+    "@sveltejs/kit": "^3.0.0",
+    "svelte": "^5.57.0"
+  },
+  "peerDependenciesMeta": {
+    "@sveltejs/kit": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@sveltejs/kit": "3.1.1",
+    "@sveltejs/package": "3.0.0",
+    "@sveltejs/vite-plugin-svelte": "7.1.1",
+    "@types/node": "22.20.4",
+    "fast-check": "4.10.2",
+    "svelte": "5.57.2",
+    "svelte-check": "4.7.6",
+    "typescript": "6.0.3",
+    "vite": "8.3.3",
+    "vitest": "4.1.10"
+  }
+}

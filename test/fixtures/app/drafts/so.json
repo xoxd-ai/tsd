@@ -1,0 +1,13 @@
+{
+  "tsd": "drafts/1",
+  "locale": "so",
+  "entries": {
+    "nav.home": {
+      "state": "draft",
+      "text": "Hoyga",
+      "source": "Start",
+      "provider": "file",
+      "at": "2026-11-01T00:00:00.000Z"
+    }
+  }
+}

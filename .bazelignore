@@ -1,0 +1,6 @@
+node_modules
+archive
+bazel-bin
+bazel-out
+bazel-testlogs
+bazel-tsd-v1
