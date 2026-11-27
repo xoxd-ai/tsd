@@ -21,13 +21,13 @@ describe('components', () => {
 			expect(html).toContain(`href="${i.href}"`);
 			expect(html).toContain(`hreflang="${i.code}"`);
 		}
-		expect(html).toContain('<bdi lang="ar" dir="rtl" data-tsd-language>');
-		expect(html).toContain('<span data-tsd-mark title="ترجمة آلية">مسودة</span>');
+		expect(html).toContain('<bdi lang="ar" dir="rtl" data-tsd-language="">');
+		expect(html).toContain('<span data-tsd-mark="" title="ترجمة آلية">مسودة</span>');
 		expect(html.match(/aria-current="true"/g)).toHaveLength(1);
 		expect(html).not.toContain('en-XA');
 		expect(html).not.toContain('<form');
 		// English is the source: no draft mark.
-		expect(html).toMatch(/<bdi lang="en" dir="ltr" data-tsd-language>\s*English\s*<\/bdi>/);
+		expect(html).toMatch(/<bdi lang="en" dir="ltr" data-tsd-language="">\s*English\s*<\/bdi>/);
 	});
 
 	it('TSD-051 LocaleSwitcher in form mode posts each code and the return path, so it works without JavaScript', () => {
@@ -35,7 +35,7 @@ describe('components', () => {
 			render(LocaleSwitcher, { props: { items, label: 'Language', mode: 'form', action: '/lang', back: '/about' } })
 				.body,
 		);
-		expect(html).toContain('<form method="POST" action="/lang" data-tsd-list>');
+		expect(html).toContain('<form method="POST" action="/lang" data-tsd-list="">');
 		expect(html).toContain('<input type="hidden" name="back" value="/about"/>');
 		for (const l of cat.switcher) expect(html).toContain(`name="lang" value="${l}"`);
 	});

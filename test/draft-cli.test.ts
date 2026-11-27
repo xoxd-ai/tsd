@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +14,15 @@ const FIXTURES = path.join(HERE, 'fixtures');
 function app(): string {
 	const root = mkdtempSync(path.join(process.env.TEST_TMPDIR ?? tmpdir(), 'tsd-draft-'));
 	cpSync(FIXTURES, root, { recursive: true });
+	writable(root);
 	return path.join(root, 'app');
+}
+
+/** Bazel runfiles are read-only and cpSync keeps their modes, so the copy is made writable. */
+function writable(p: string): void {
+	const st = statSync(p);
+	chmodSync(p, st.mode | 0o200);
+	if (st.isDirectory()) for (const e of readdirSync(p)) writable(path.join(p, e));
 }
 
 function io(cwd: string, extra: Partial<DraftIO> = {}) {

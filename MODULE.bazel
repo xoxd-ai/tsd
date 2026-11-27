@@ -6,7 +6,7 @@ Consumed as
   bazel_dep(name = "tsd", version = "1.0.0")
   npm_link_package(name = "node_modules/@tinyland/tsd", src = "@tsd//:pkg")
 
-MODULE.bazel is the only version site. //:version_test holds package.json to it.
+MODULE.bazel is the only version site. test/version.test.ts holds package.json to it.
 """
 
 module(
