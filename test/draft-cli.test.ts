@@ -198,7 +198,8 @@ describe('tsd draft', () => {
 		// The two failed keys make the run exit 1, not throw; the rest are drafted.
 		expect(await runDraft(['--locale', 'so'], a.io)).toBe(1);
 		const so = drafts(dir, 'so');
-		expect(Object.keys(so.entries)).not.toContain('nav.home');
+		// nav.home keeps its old stale draft from the fixture; nothing new is written for it.
+		expect(so.entries['nav.home']).toMatchObject({ text: 'Hoyga', source: 'Start', provider: 'file' });
 		expect(Object.keys(so.entries)).not.toContain('common.search');
 		expect(so.entries['nav.about']).toMatchObject({ text: '«About»', state: 'draft' });
 		expect(a.err.join('')).toContain('nav.home: translate-refine: 503');
