@@ -91,14 +91,39 @@ review pending". `cat.coverage(locale)` counts the keys in each state.
 ## Choosing the locale
 
 `cat.resolveLocale(signals)` reads the signals in the catalogue's `order`.
-The default order is the URL prefix (`/so/about`), then the `tsd_lang`
-cookie, then `?lang=`. `'accept'` adds Accept-Language in q order. PHR passes
+The default order is the URL prefix (`/so/about`), then `?lang=`, then the
+`tsd_lang` cookie. An explicit `?lang=` wins over a remembered choice, as
+PHR-I18N-002 has it. `'accept'` adds Accept-Language in q order. PHR passes
 `order: ['query', 'cookie', 'accept']`. A pseudolocale is reachable only
-through `?lang=`.
+through `?lang=`, and a cookie does not hide it.
+
+## English-only pages
+
+Some pages stay in English and are linked from every language: hash-locked
+terms and people pages, say. The spec's `englishOnly` predicate names them.
+It gets the path without its locale prefix, query or hash.
+
+```ts
+const cat = createCatalogue({
+	...spec,
+	englishOnly: (path) => path === '/terms' || path.startsWith('/people/'),
+});
+cat.localizePath('/terms', 'so'); // '/terms'
+cat.entries(['/', '/terms']); // '/', '/so', ... '/es', '/terms'
+```
+
+`localizePath` gives every locale the English path, so `chooseLanguage` and
+the switcher return there. `entries` lists that one path, so a prerender
+writes no `/so/terms`. `switcherItems` links every language to the English
+page and sets `englishOnly` on each item, even when the caller passes
+`href`. `LocaleSwitcher` then drops `hreflang` and marks each link
+`data-tsd-english-only`. `localeHandle` keeps `lang="en"` on such a page,
+whatever the prefix, cookie or `?lang=` says.
 
 | Helper | Does |
 | --- | --- |
-| `splitPath`, `localizePath` | strip or set a locale prefix. The source locale has none unless `prefixSource` is set |
+| `splitPath`, `localizePath` | strip or set a locale prefix. The source locale has none unless `prefixSource` is set. An English-only path keeps the source version |
+| `isEnglishOnly(path)` | whether the spec's `englishOnly` keeps the path, with or without a prefix, in English |
 | `entries(paths)` | every switcher locale's version of each path, for prerendering |
 | `htmlAttrs`, `fillHtml` | `lang` and `dir` for the html element, or the `%lang%` and `%dir%` slots in `app.html` filled |
 | `chooseLanguage`, `returnPath` | a switcher POST: the locale and a same-origin path to return to |
@@ -149,8 +174,14 @@ draft whose source changed. The command fills gaps and writes
 source it translates, the provider and the time, with `state: "draft"`.
 
 A translation that is empty, or whose placeholders differ from its source, is
-refused and reported, and the run exits 1. A plural message is drafted for
-each of the target's CLDR categories from the matching English form.
+refused and reported, and the run exits 1. So is a key whose request failed:
+an HTTP error, a bad reply or the 120 second limit for one text, polling
+included. The other keys of that locale are still drafted and written. A
+plural message is drafted for each of the target's CLDR categories from the
+matching English form. English has only `one` and `other`, so the four other
+Arabic forms all start from the English `other` text and carry the same
+machine draft until a reviewer splits them. `--batch` sets the items per
+provider call. translate-refine still sends one text per request.
 
 | Provider | Reads |
 | --- | --- |
@@ -169,6 +200,28 @@ bazel test //...        # vitest, the package smoke test, the type check
 
 A consumer links the package with `bazel_dep(name = "tsd", version = "1.0.0")`
 and `npm_link_package(name = "node_modules/@tinyland/tsd", src = "@tsd//:pkg")`.
+The module has no registry entry, so the consumer pins a commit of this
+repository:
+
+```starlark
+git_override(
+    module_name = "tsd",
+    remote = "https://github.com/xoxd-ai/tsd.git",
+    commit = "<a full commit sha on main>",
+)
+```
 
 `compat/phr/run.sh` runs PHR's own i18n tests with PHR's core files replaced
-by the shims in `compat/phr/shims`, which re-export this package.
+by the shims in `compat/phr/shims`, which re-export this package. It covers
+`src/lib/i18n/i18n.test.ts` and `msg.test.ts` only. PHR parity beyond those
+two files is unproven. These have not run against the package:
+`src/lib/registration/i18n.test.ts`, `src/lib/report/i18n-coded.test.ts`,
+`src/lib/ui/nav.test.ts`, the other suites that use the i18n layer, and the
+PHR build. PHR's `LocaleSwitcher.svelte`, `Bdi.svelte`, `index.ts` and
+`template-scan.ts` have no shim. A migration replaces them with the package's
+components, or keeps them and checks them by hand.
+
+One behaviour differs from PHR. A plural message that falls back to English
+picks its form with the English rule. PHR used the target's rule, so for
+Arabic with count 0 it showed `en.zero ?? en.other`. TSd shows the English
+form for 0, `other`. No compat test catches this.

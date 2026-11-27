@@ -60,14 +60,17 @@ export function localeHandle<S extends SourceCatalogue, L extends string>(
 		event: E;
 		resolve: (event: E, opts?: LocaleResolveOptions) => MaybePromise<Response>;
 	}): MaybePromise<Response> => {
-		const locale = cat.resolveLocale({
-			path: event.url.pathname,
-			cookie: cat.order.includes('cookie') ? read(() => event.cookies.get(cat.cookie) ?? null) : null,
-			query: cat.order.includes('query') ? read(() => event.url.searchParams.get(cat.param)) : null,
-			acceptLanguage: cat.order.includes('accept')
-				? read(() => event.request.headers.get('accept-language'))
-				: null,
-		});
+		// An English-only page is in the source language whatever the signals say, so lang and dir stay true.
+		const locale = cat.isEnglishOnly(event.url.pathname)
+			? cat.sourceLocale
+			: cat.resolveLocale({
+					path: event.url.pathname,
+					cookie: cat.order.includes('cookie') ? read(() => event.cookies.get(cat.cookie) ?? null) : null,
+					query: cat.order.includes('query') ? read(() => event.url.searchParams.get(cat.param)) : null,
+					acceptLanguage: cat.order.includes('accept')
+						? read(() => event.request.headers.get('accept-language'))
+						: null,
+				});
 		(event.locals as Record<string, unknown>)[local] = locale;
 		return resolve(event, { transformPageChunk: ({ html }) => cat.fillHtml(html, locale, open) });
 	};

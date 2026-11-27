@@ -54,8 +54,20 @@ export interface CatalogueSpec<S extends SourceCatalogue, L extends string> {
 	readonly cookie?: string;
 	/** The query parameter. Default `lang`. */
 	readonly param?: string;
-	/** The order in which signals choose a locale. Default path, then cookie, then ?lang=. */
+	/**
+	 * The order in which signals choose a locale. Default path, then ?lang=, then
+	 * cookie, so an explicit ?lang= wins over a remembered choice and a
+	 * pseudolocale stays reachable when a cookie is set.
+	 */
 	readonly order?: readonly Signal[];
+	/**
+	 * Paths that stay in the source language only ("English only, linked"), such
+	 * as hash-locked terms or people pages. It gets the path without a locale
+	 * prefix, query or hash. localizePath sends every locale to the source
+	 * version of such a path, entries lists only that version, and the
+	 * switcher links every language to it.
+	 */
+	readonly englishOnly?: (path: string) => boolean;
 	/** True to give the source locale a path prefix too (`/en/about`). Default false. */
 	readonly prefixSource?: boolean;
 	/** ISO 4217 code for `fmt.currency`. Default USD. */
@@ -126,9 +138,14 @@ export interface Catalogue<S extends SourceCatalogue, L extends string> {
 	returnPath(back: unknown): string;
 	/** The path's locale prefix and the rest of the path. */
 	splitPath(path: string): { locale: L | null; path: string };
-	/** The path in `locale`: its prefix replaced, none for the source locale unless `prefixSource`. */
+	/** True when the path, with or without a locale prefix, stays in the source language only. */
+	isEnglishOnly(path: string): boolean;
+	/**
+	 * The path in `locale`: its prefix replaced, none for the source locale unless `prefixSource`.
+	 * An English-only path always gets the source locale's version.
+	 */
 	localizePath(path: string, locale: L): string;
-	/** Every switcher locale's version of each path, for a prerender entries list. */
+	/** Every switcher locale's version of each path, for a prerender entries list; one version of an English-only path. */
 	entries(paths: readonly string[]): string[];
 	/** The keys `tsd draft` would fill for a locale: missing, or a draft whose source changed. */
 	gaps(locale: L): { key: KeyOf<S>; reason: 'missing' | 'stale'; source: Message }[];
@@ -144,7 +161,7 @@ const FSI = '⁨';
 const PDI = '⁩';
 const TAG = /^(?:\*|[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*)$/;
 const Q = /^q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/i;
-const DEFAULT_ORDER: readonly Signal[] = ['path', 'cookie', 'query'];
+const DEFAULT_ORDER: readonly Signal[] = ['path', 'query', 'cookie'];
 
 const isPlural = (m: Message): m is PluralMessage => typeof m !== 'string';
 
@@ -374,8 +391,12 @@ export function createCatalogue<const S extends SourceCatalogue, const L extends
 		return { locale: l, path: (m![2] ?? '/') + tail };
 	};
 	const fromPath = (path: string | null | undefined): L | null => (path ? splitPath(path).locale : null);
-	const localizePath = (path: string, l: L): string => {
-		const rest = splitPath(path.startsWith('/') ? path : `/${path}`).path;
+	const bare = (path: string): string => splitPath(path.startsWith('/') ? path : `/${path}`).path;
+	const isEnglishOnly = (path: string): boolean =>
+		spec.englishOnly ? spec.englishOnly(tailOf(bare(path))[0]) : false;
+	const localizePath = (path: string, locale: L): string => {
+		const rest = bare(path);
+		const l = isEnglishOnly(rest) ? sourceLocale : locale;
 		if (l === sourceLocale && !spec.prefixSource) return rest;
 		const [p, tail] = tailOf(rest);
 		return `/${l}${p === '/' ? '' : p}${tail}`;
@@ -469,6 +490,7 @@ export function createCatalogue<const S extends SourceCatalogue, const L extends
 		chooseLanguage,
 		returnPath,
 		splitPath,
+		isEnglishOnly,
 		localizePath,
 		entries,
 		gaps,

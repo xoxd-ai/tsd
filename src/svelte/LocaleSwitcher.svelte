@@ -9,6 +9,9 @@
 	posts `name`=<code> and `back`=<path> to `action`, which a server route
 	turns into a cookie and a redirect, so it works without JavaScript.
 
+	On a page the catalogue keeps English only, every link goes to the
+	English page and carries data-tsd-english-only and no hreflang.
+
 	Build `items` with switcherItems(cat, locale, { path, mark }). Style it
 	through `class` and the data-tsd-* attributes; it ships no CSS.
 -->
@@ -21,6 +24,7 @@
 		readonly draftMark?: string;
 		readonly draftHelp?: string;
 		readonly href: string;
+		readonly englishOnly?: boolean;
 		readonly current: boolean;
 	};
 
@@ -96,7 +100,12 @@
 		<ul data-tsd-list>
 			{#each items as item (item.code)}
 				<li>
-					<a href={item.href} hreflang={item.code} aria-current={item.current ? 'true' : undefined}>
+					<a
+						href={item.href}
+						hreflang={item.englishOnly ? undefined : item.code}
+						aria-current={item.current ? 'true' : undefined}
+						data-tsd-english-only={item.englishOnly ? '' : undefined}
+					>
 						{@render name_(item)}
 					</a>
 				</li>

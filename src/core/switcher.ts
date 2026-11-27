@@ -13,8 +13,10 @@ export interface SwitcherItem {
 	readonly draftMark?: string;
 	/** The mark's help text, in that language. */
 	readonly draftHelp?: string;
-	/** The page in that language, for link mode. */
+	/** The page in that language, for link mode. On an English-only page, the source page for every item. */
 	readonly href: string;
+	/** True when the page stays in the source language only, so `href` is the source page ("English only, linked"). */
+	readonly englishOnly: boolean;
 	readonly current: boolean;
 }
 
@@ -33,6 +35,7 @@ export function switcherItems<S extends SourceCatalogue, L extends string>(
 	current: L,
 	options: SwitcherOptions,
 ): SwitcherItem[] {
+	const englishOnly = cat.isEnglishOnly(options.path);
 	return cat.switcher.map((l) => {
 		const info = cat.locales[l];
 		const mark = info.draft ? options.mark?.(l) : undefined;
@@ -42,7 +45,9 @@ export function switcherItems<S extends SourceCatalogue, L extends string>(
 			dir: info.dir,
 			draft: info.draft,
 			...(mark ? { draftMark: mark.text, ...(mark.help ? { draftHelp: mark.help } : {}) } : {}),
-			href: options.href ? options.href(l) : cat.localizePath(options.path, l),
+			// An English-only page links every language to the source page, even when the caller builds links.
+			href: options.href && !englishOnly ? options.href(l) : cat.localizePath(options.path, l),
+			englishOnly,
 			current: l === current,
 		};
 	});

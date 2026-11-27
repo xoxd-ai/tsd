@@ -3,7 +3,8 @@
 # files replaced by the shims in ./shims, which re-export @tinyland/tsd
 # (TIN-8889). PHR's catalogue, msg.ts, grades.ts, Msg.svelte and the tests run
 # unchanged. Nothing is written to the PHR checkout: the files come out of
-# `git archive` into a temp folder.
+# `git archive` into a temp folder. Only these two files run: PHR's other
+# suites that use i18n and the PHR build stay unproven (README, Build and test).
 #
 #   compat/phr/run.sh <phr-repo> <ref> <built-pkg-dir> <tsd-node_modules>
 #   compat/phr/run.sh ~/git/healthy-neighborhoods origin/phr/zero bazel-bin/pkg node_modules

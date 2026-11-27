@@ -15,11 +15,12 @@ const pathOf = fc.oneof(
 );
 
 describe('resolution order', () => {
-	it('TSD-020 the default order is URL prefix, then cookie, then ?lang=, then the source locale', () => {
-		expect(cat.order).toEqual(['path', 'cookie', 'query']);
+	it('TSD-020 the default order is URL prefix, then ?lang=, then cookie, then the source locale', () => {
+		expect(cat.order).toEqual(['path', 'query', 'cookie']);
 		expect(cat.resolveLocale({ path: '/so/about', cookie: 'fr', query: 'ar' })).toBe('so');
-		expect(cat.resolveLocale({ path: '/about', cookie: 'fr', query: 'ar' })).toBe('fr');
-		expect(cat.resolveLocale({ path: '/about', cookie: 'xx', query: 'ar' })).toBe('ar');
+		// An explicit ?lang= wins over a remembered choice, as PHR-I18N-002 has it.
+		expect(cat.resolveLocale({ path: '/about', cookie: 'fr', query: 'ar' })).toBe('ar');
+		expect(cat.resolveLocale({ path: '/about', cookie: 'fr', query: 'xx' })).toBe('fr');
 		expect(cat.resolveLocale({ path: '/about' })).toBe('en');
 		expect(cat.resolveLocale({})).toBe('en');
 		// Accept-Language is read only when the order names it.
@@ -29,7 +30,7 @@ describe('resolution order', () => {
 		fc.assert(
 			fc.property(opt(pathOf), opt(tag), opt(tag), (path, cookie, query) => {
 				const got = cat.resolveLocale({ path, cookie, query });
-				const want = cat.fromPath(path) ?? cat.fromCookie(cookie) ?? cat.fromQuery(query) ?? 'en';
+				const want = cat.fromPath(path) ?? cat.fromQuery(query) ?? cat.fromCookie(cookie) ?? 'en';
 				expect(got).toBe(want);
 				expect(cat.all).toContain(got);
 			}),
@@ -62,6 +63,8 @@ describe('resolution order', () => {
 			{ numRuns: 1000 },
 		);
 		expect(cat.resolveLocale({ query: 'en-xa' })).toBe('en-XA');
+		// A remembered language does not hide a pseudolocale asked for by ?lang=.
+		expect(cat.resolveLocale({ path: '/about', cookie: 'fr', query: 'ar-XB' })).toBe('ar-XB');
 		expect(cat.resolveLocale({ path: '/en-XA/about' })).toBe('en');
 		expect(cat.switcher).toEqual(REAL);
 		expect(cat.chooseLanguage('ar-XB', '/')).toBeNull();
@@ -137,6 +140,48 @@ describe('paths', () => {
 		expect(items[0]).not.toHaveProperty('draftMark');
 		expect(items[2]).toMatchObject({ draftMark: 'brouillon', draftHelp: 'Traduction automatique', draft: true });
 		expect(items[4]).toMatchObject({ dir: 'rtl', endonym: 'العربية' });
+		expect(items.every((i) => !i.englishOnly)).toBe(true);
+	});
+
+	it('TSD-028 an English-only path stays English, linked: one prerender entry, every switcher item links the English page', () => {
+		const only = createCatalogue({
+			source: en,
+			sourceLocale: 'en',
+			locales: LEWISTON_LOCALES,
+			englishOnly: (p) => p === '/terms' || p.startsWith('/people/'),
+		});
+		expect(only.isEnglishOnly('/terms')).toBe(true);
+		expect(only.isEnglishOnly('/so/terms?x=1#h')).toBe(true);
+		expect(only.isEnglishOnly('/people/jess')).toBe(true);
+		expect(only.isEnglishOnly('/about')).toBe(false);
+		expect(only.isEnglishOnly('/terms/x')).toBe(false);
+		expect(cat.isEnglishOnly('/terms')).toBe(false);
+		for (const l of only.switcher) expect(only.localizePath('/so/terms?x=1#h', l)).toBe('/terms?x=1#h');
+		expect(only.localizePath('/about', 'so')).toBe('/so/about');
+		expect(only.entries(['/', '/terms', '/people/jess'])).toEqual(['/', '/so', '/fr', '/pt', '/ar', '/es', '/terms', '/people/jess']);
+		const items = switcherItems(only, 'so', { path: '/so/terms', href: (l) => `/${l}/terms` });
+		expect(items.map((i) => i.href)).toEqual(Array(6).fill('/terms'));
+		expect(items.every((i) => i.englishOnly)).toBe(true);
+		expect(items.find((i) => i.current)?.code).toBe('so');
+		// The switcher still remembers the choice; the page it returns to is the English one.
+		expect(only.chooseLanguage('ar', '/terms')).toEqual({ locale: 'ar', location: '/terms' });
+		const pre = createCatalogue({
+			source: en,
+			sourceLocale: 'en',
+			locales: LEWISTON_LOCALES,
+			prefixSource: true,
+			englishOnly: (p) => p === '/terms',
+		});
+		expect(pre.entries(['/terms'])).toEqual(['/en/terms']);
+		// Property: an English-only path has one version, the source locale's, whatever the locale asked for.
+		fc.assert(
+			fc.property(pathOf, fc.constantFrom(...cat.switcher), (p, l) => {
+				const rest = only.splitPath(p).path;
+				if (only.isEnglishOnly(p)) expect(only.localizePath(p, l)).toBe(rest);
+				else expect(only.localizePath(p, l)).toBe(cat.localizePath(p, l));
+			}),
+			{ numRuns: 500 },
+		);
 	});
 });
 
@@ -182,11 +227,25 @@ describe('html element and Kit', () => {
 			locale: 'ar',
 			html: '<html lang="ar" dir="rtl">',
 		});
-		expect((await run('https://x.example/about?lang=so', 'fr')).locale).toBe('fr');
+		expect((await run('https://x.example/about?lang=so', 'fr')).locale).toBe('so');
 		expect((await run('https://x.example/about?lang=so')).locale).toBe('so');
 		expect((await run('https://x.example/about?lang=so', undefined, true)).locale).toBe('en');
 		const match = localeMatcher(cat);
 		expect(['so', 'ar', 'en', 'en-XA', 'SO', 'zz'].map(match)).toEqual(['so', 'ar', undefined, undefined, undefined, undefined]);
 		expect(localeEntries(cat)).toEqual([{ lang: 'so' }, { lang: 'fr' }, { lang: 'pt' }, { lang: 'ar' }, { lang: 'es' }]);
+		// An English-only page keeps lang="en" whatever the prefix, cookie or ?lang= says.
+		const only = createCatalogue({ source: en, sourceLocale: 'en', locales: LEWISTON_LOCALES, englishOnly: (p) => p === '/terms' });
+		const onlyHandle = localeHandle(only);
+		const ev = { url: new URL('https://x.example/ar/terms?lang=so'), request: new Request('https://x.example/ar/terms'), cookies: { get: () => 'fr' }, locals: {} as { locale?: string } };
+		let got = '';
+		await onlyHandle({
+			event: ev,
+			resolve: async (_e, opts) => {
+				got = (await opts?.transformPageChunk?.({ html: `${HTML_OPEN}>`, done: true })) ?? '';
+				return new Response(got);
+			},
+		});
+		expect(ev.locals.locale).toBe('en');
+		expect(got).toBe('<html lang="en" dir="ltr">');
 	});
 });
