@@ -65,7 +65,7 @@ through a translate provider, writing <drafts>/<locale>.json marked draft.
   --endpoint <url>      the translate-refine URL, ending /v1/translate (default: $${ENDPOINT_ENV});
                         a bearer for it comes from $${BEARER_ENV} only
   --file <file>         the file provider's JSON: { "<locale>": { "<key or key#form>": "text" } }
-  --batch <n>           items per request (default 40)
+  --batch <n>           items per provider call (default 40); translate-refine sends one text per request
   --dry-run             translate, report, write nothing
 `;
 
@@ -211,16 +211,20 @@ export async function runDraft(argv: readonly string[], io: DraftIO): Promise<nu
 		const texts = new Map<string, string>();
 		const names = new Map<string, string>();
 		for (let i = 0; i < items.length; i += batch) {
-			const res = await provider.translate({
-				source: config.sourceLocale,
-				target: l,
-				targetTag: intl,
-				items: items.slice(i, i + batch),
-			});
+			const slice = items.slice(i, i + batch);
+			let res;
+			try {
+				res = await provider.translate({ source: config.sourceLocale, target: l, targetTag: intl, items: slice });
+			} catch (e) {
+				// A provider that fails a whole batch leaves those keys untranslated; the other batches still count.
+				io.stderr(`${l}\t${slice.length} items: ${provider.name} failed: ${e instanceof Error ? e.message : String(e)}\n`);
+				continue;
+			}
 			for (const [id, text] of res.texts) {
 				texts.set(id, text);
 				names.set(id, res.by?.get(id) ?? res.provider);
 			}
+			for (const [id, why] of res.errors ?? []) io.stderr(`${l}\t${id}: ${why}\n`);
 		}
 		const byId = new Map(items.map((x) => [x.id, x]));
 		// A translation must be non-empty and keep its source's placeholders exactly.

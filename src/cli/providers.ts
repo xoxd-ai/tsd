@@ -18,6 +18,8 @@ export interface TranslateRequest {
 /** Translations by item id; an item the provider could not translate is absent. */
 export interface TranslateResult {
 	readonly texts: ReadonlyMap<string, string>;
+	/** Why an item is absent, by item id, where the provider knows (an HTTP error or a timeout, say). */
+	readonly errors?: ReadonlyMap<string, string>;
 	/** The name written into each draft entry. */
 	readonly provider: string;
 	/** A per-item name, where the provider tells items apart (such as refined or fallback). */
@@ -59,7 +61,9 @@ interface EntryResult {
  *   202                      { "request_id": "...", "status": "pending" }, then GET <endpoint>/<request_id>
  *
  * `refined`, `fallback` and `unchecked` results are drafts; `failed` and
- * `expired` leave the key untranslated. A bearer, when given, goes in the
+ * `expired` leave the key untranslated. So does an HTTP error, a bad reply or
+ * the time limit for one text: that item is left out and its error recorded,
+ * and every other item still gets its draft. A bearer, when given, goes in the
  * Authorization header for the models switch in front of the entry.
  */
 export function translateRefineProvider(options: {
@@ -86,6 +90,8 @@ export function translateRefineProvider(options: {
 	};
 	const one = async (req: TranslateRequest, text: string): Promise<{ text: string; tag: string } | null> => {
 		const until = Date.now() + timeoutMs;
+		// One deadline covers the whole text, polling included.
+		const signal = AbortSignal.timeout(timeoutMs);
 		const glossary = options.glossary?.[req.target] ?? [];
 		let r = await parse(
 			await doFetch(endpoint, {
@@ -98,14 +104,14 @@ export function translateRefineProvider(options: {
 					...(glossary.length ? { glossary } : {}),
 					wait_ms: 20_000,
 				}),
-				signal: AbortSignal.timeout(timeoutMs),
+				signal,
 			}),
 			endpoint,
 		);
 		while (r.status === 'pending' && typeof r.request_id === 'string' && Date.now() < until) {
 			await new Promise((ok) => setTimeout(ok, pollMs));
 			const url = `${endpoint}/${encodeURIComponent(r.request_id)}`;
-			r = await parse(await doFetch(url, { headers, signal: AbortSignal.timeout(timeoutMs) }), url);
+			r = await parse(await doFetch(url, { headers, signal }), url);
 		}
 		if (typeof r.status !== 'string' || !USABLE.has(r.status) || typeof r.text !== 'string') return null;
 		return { text: r.text, tag: `${r.status}${typeof r.engine === 'string' ? `/${r.engine}` : ''}` };
@@ -116,10 +122,18 @@ export function translateRefineProvider(options: {
 		async translate(req) {
 			const texts = new Map<string, string>();
 			const by = new Map<string, string>();
+			const errors = new Map<string, string>();
 			const queue = [...req.items];
 			const worker = async () => {
 				for (let item = queue.shift(); item; item = queue.shift()) {
-					const got = await one(req, item.text);
+					// One failed text leaves only its own key untranslated.
+					let got: Awaited<ReturnType<typeof one>>;
+					try {
+						got = await one(req, item.text);
+					} catch (e) {
+						errors.set(item.id, e instanceof Error ? e.message : String(e));
+						continue;
+					}
 					if (got) {
 						texts.set(item.id, got.text);
 						by.set(item.id, `translate-refine ${got.tag}`);
@@ -127,7 +141,7 @@ export function translateRefineProvider(options: {
 				}
 			};
 			await Promise.all(Array.from({ length: Math.max(1, options.concurrency ?? 4) }, worker));
-			return { texts, provider: 'translate-refine', by };
+			return { texts, provider: 'translate-refine', by, errors };
 		},
 	};
 }

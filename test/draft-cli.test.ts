@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { runDraft, type DraftIO } from '../src/cli/draft.ts';
+import { translateRefineProvider } from '../src/cli/providers.ts';
 import type { DraftFile } from '../src/index.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -166,6 +167,45 @@ describe('tsd draft', () => {
 		expect(await runDraft(['--locale', 'fr', '--endpoint', 'http://other.invalid/v1/translate'], b.io)).toBe(0);
 		expect(calls.at(-1)!.url).toBe('http://other.invalid/v1/translate');
 		expect(calls.at(-1)!.auth).toBeNull();
+	});
+
+	it('TSD-045 one HTTP error or timeout leaves only its own key untranslated; every other draft is still written', async () => {
+		const dir = app();
+		const fakeFetch = (async (_url: string, init: RequestInit = {}) => {
+			const text = String((JSON.parse(String(init.body)) as { text: unknown }).text);
+			if (text === 'Home') return new Response('busy', { status: 503, statusText: 'Service Unavailable' });
+			if (text === 'Search') throw new DOMException('The operation timed out.', 'TimeoutError');
+			return new Response(JSON.stringify({ schema: 'cade.translate-result/v1', status: 'refined', engine: 'refine', text: `«${text}»` }), {
+				status: 200,
+				headers: { 'content-type': 'application/json' },
+			});
+		}) as unknown as typeof fetch;
+		const provider = translateRefineProvider({ endpoint: 'http://translate.invalid/v1/translate', fetch: fakeFetch, concurrency: 2 });
+		const res = await provider.translate({
+			source: 'en',
+			target: 'so',
+			targetTag: 'so',
+			items: [
+				{ id: 'nav.home', text: 'Home', placeholders: [] },
+				{ id: 'common.search', text: 'Search', placeholders: [] },
+				{ id: 'nav.about', text: 'About', placeholders: [] },
+			],
+		});
+		expect([...res.texts]).toEqual([['nav.about', '«About»']]);
+		expect(res.errors?.get('nav.home')).toContain('503');
+		expect(res.errors?.get('common.search')).toContain('timed out');
+		const a = io(dir, { fetch: fakeFetch, env: { TSD_TRANSLATE_URL: 'http://translate.invalid/v1/translate' } });
+		// The two failed keys make the run exit 1, not throw; the rest are drafted.
+		expect(await runDraft(['--locale', 'so'], a.io)).toBe(1);
+		const so = drafts(dir, 'so');
+		expect(Object.keys(so.entries)).not.toContain('nav.home');
+		expect(Object.keys(so.entries)).not.toContain('common.search');
+		expect(so.entries['nav.about']).toMatchObject({ text: '«About»', state: 'draft' });
+		expect(a.err.join('')).toContain('nav.home: translate-refine: 503');
+		// A provider that throws for a whole batch fails only that batch.
+		const b = io(dir, { fetch: (async () => { throw new Error('connection refused'); }) as unknown as typeof fetch, env: { TSD_TRANSLATE_URL: 'http://translate.invalid/v1/translate' } });
+		expect(await runDraft(['--locale', 'fr'], b.io)).toBe(1);
+		expect(b.err.join('')).toContain('connection refused');
 	});
 
 	// Bazel sets TSD_CLI_BIN to the tsc output; a bare vitest run has no build to spawn.
