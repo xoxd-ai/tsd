@@ -221,7 +221,10 @@ credential and runs no build:
 
 The built package is committed in `dist/`, so the dependency needs no Bazel.
 `bazel test //:dist_test` fails while `dist/` differs from the build of
-`src/`. `bazel run //:write_dist` rewrites it.
+`src/`. `bazel run //:write_dist` rewrites it and clears every execute bit,
+so run `chmod +x dist/cli/main.js` after it. Git keeps that bit, so
+`./dist/cli/main.js` runs from a checkout. Bazel copies sources into its
+sandbox with the bit set, so `dist_test` cannot check it.
 
 `compat/phr/run.sh` runs PHR's own i18n tests with PHR's core files replaced
 by the shims in `compat/phr/shims`, which re-export this package. It covers
