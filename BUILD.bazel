@@ -4,6 +4,10 @@
 #   bazel test //...            vitest (fallback, plurals, RTL, resolution, review state, tsd draft),
 #                               the package smoke test and the version check
 #   bazel build //:typecheck    svelte-check over src/ and test/ (built by //... too)
+#   bazel run //:write_dist     rewrites the committed dist/ from //:lib and //:svelte_dist;
+#                               bazel test //:write_dist_test fails while the committed dist/ differs
+load("@aspect_bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
+load("@aspect_bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library", "js_run_binary", "js_test")
 load("@aspect_rules_js//npm:defs.bzl", "npm_link_package", "npm_package")
 load("@aspect_rules_ts//ts:defs.bzl", "ts_config", "ts_project")
@@ -84,6 +88,24 @@ npm_package(
     ],
     package = "@tinyland/tsd",
     version = "1.0.0",
+)
+
+# dist/ is committed so a pnpm git dependency (github:xoxd-ai/tsd#<sha>) installs
+# the built package with no build step. It is the same tsc and svelte-package output.
+copy_to_directory(
+    name = "dist_tree",
+    srcs = [
+        ":lib",
+        ":lib_types",
+        ":svelte_dist",
+    ],
+    root_paths = ["dist"],
+)
+
+write_source_files(
+    name = "write_dist",
+    diff_test_failure_message = "The committed dist/ differs from the build of src/. Run bazel run //:write_dist and commit dist/.",
+    files = {"dist": ":dist_tree"},
 )
 
 TEST_DATA = [

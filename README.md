@@ -211,6 +211,18 @@ git_override(
 )
 ```
 
+A pnpm app takes the package as a git dependency pinned to a commit. The
+repository is public, so `pnpm install --frozen-lockfile` fetches it with no
+credential and runs no build:
+
+```json
+"dependencies": { "@tinyland/tsd": "github:xoxd-ai/tsd#<a full commit sha>" }
+```
+
+The built package is committed in `dist/`, so the dependency needs no Bazel.
+`bazel test //:write_dist_test` fails while `dist/` differs from the build of
+`src/`. `bazel run //:write_dist` rewrites it.
+
 `compat/phr/run.sh` runs PHR's own i18n tests with PHR's core files replaced
 by the shims in `compat/phr/shims`, which re-export this package. It covers
 `src/lib/i18n/i18n.test.ts` and `msg.test.ts` only. PHR parity beyond those
