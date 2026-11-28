@@ -1,0 +1,177 @@
+# tsd: TSd v1 (TIN-8889). Bazel only.
+#
+#   bazel build //:pkg          the npm_package a consumer links as @tinyland/tsd
+#   bazel test //...            vitest (fallback, plurals, RTL, resolution, review state, tsd draft),
+#                               the package smoke test and the version check
+#   bazel build //:typecheck    svelte-check over src/ and test/ (built by //... too)
+#   bazel run //:write_dist     rewrites the committed dist/ from //:lib and //:svelte_dist;
+#                               bazel test //:dist_test fails while the committed dist/ differs
+load("@aspect_bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
+load("@aspect_bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library", "js_run_binary", "js_test")
+load("@aspect_rules_js//npm:defs.bzl", "npm_link_package", "npm_package")
+load("@aspect_rules_ts//ts:defs.bzl", "ts_config", "ts_project")
+load("@tsd_npm//:defs.bzl", "npm_link_all_packages")
+load("@tsd_npm//:vitest/package_json.bzl", vitest_bin = "bin")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "MODULE.bazel",
+    "package.json",
+    "LICENSE",
+])
+
+npm_link_all_packages(name = "node_modules")
+
+TS_SRCS = ["src/index.ts"] + glob([
+    "src/core/*.ts",
+    "src/kit/*.ts",
+    "src/cli/*.ts",
+])
+
+SVELTE_SRCS = glob(["src/svelte/**"])
+
+js_library(
+    name = "package_json",
+    srcs = ["package.json"],
+)
+
+ts_config(
+    name = "tsconfig_build",
+    src = "tsconfig.build.json",
+)
+
+# The core, the Kit helpers and the tsd CLI: tsc type-checks and emits build/ with declarations.
+# Bazel builds into build/; dist/ holds the committed copy, and the package maps build/ to dist/.
+ts_project(
+    name = "lib",
+    srcs = TS_SRCS,
+    declaration = True,
+    out_dir = "build",
+    root_dir = "src",
+    tsconfig = ":tsconfig_build",
+    # NodeNext reads "type": "module" from package.json.
+    deps = [
+        ":node_modules/@types/node",
+        ":package_json",
+    ],
+)
+
+js_binary(
+    name = "build_svelte",
+    data = [":node_modules"],
+    entry_point = "scripts/bazel/build-svelte.mjs",
+)
+
+# The Svelte 5 components: svelte-package strips TypeScript and writes .svelte.d.ts.
+js_run_binary(
+    name = "svelte_dist",
+    srcs = SVELTE_SRCS + [
+        "package.json",
+        "svelte.config.js",
+        "tsconfig.svelte.json",
+        ":node_modules",
+    ],
+    args = ["build/svelte"],
+    out_dirs = ["build/svelte"],
+    tool = ":build_svelte",
+)
+
+npm_package(
+    name = "pkg",
+    srcs = [
+        "LICENSE",
+        "README.md",
+        "package.json",
+        ":lib",
+        ":svelte_dist",
+    ],
+    package = "@tinyland/tsd",
+    replace_prefixes = {"build/": "dist/"},
+    version = "1.0.0",
+)
+
+# dist/ is committed so a pnpm git dependency (github:xoxd-ai/tsd#<sha>) installs
+# the built package with no build step. It is the same tsc and svelte-package output.
+copy_to_directory(
+    name = "dist_tree",
+    srcs = [
+        ":lib",
+        ":lib_types",
+        ":svelte_dist",
+    ],
+    root_paths = ["build"],
+)
+
+# Bazel does not track the files inside a source directory, so dist_test below
+# globs dist/ and compares it with dist_tree file by file instead of a diff_test.
+write_source_files(
+    name = "write_dist",
+    diff_test = False,
+    files = {"dist": ":dist_tree"},
+)
+
+js_test(
+    name = "dist_test",
+    args = ["$(rootpath :dist_tree)"],
+    data = [":dist_tree"] + glob(["dist/**"]),
+    entry_point = "scripts/bazel/dist-check.mjs",
+)
+
+TEST_DATA = [
+    "BUILD.bazel",
+    "MODULE.bazel",
+    "package.json",
+    "svelte.config.js",
+    "tsconfig.json",
+    "vitest.config.ts",
+    ":lib",
+    ":node_modules",
+] + TS_SRCS + SVELTE_SRCS + glob(["test/**"])
+
+vitest_bin.vitest_test(
+    name = "test",
+    args = [
+        "run",
+        "--reporter=verbose",
+        "--config",
+        "$(rootpath vitest.config.ts)",
+    ],
+    data = TEST_DATA + ["build/cli/main.js"],
+    env = {"TSD_CLI_BIN": "$(rootpath build/cli/main.js)"},
+)
+
+# The package as a consumer sees it: exports resolve, the bin and the components ship.
+npm_link_package(
+    name = "node_modules/@tinyland/tsd",
+    src = ":pkg",
+)
+
+js_test(
+    name = "pkg_test",
+    data = [
+        ":node_modules/@tinyland/tsd",
+        ":node_modules/svelte",
+    ],
+    entry_point = "scripts/bazel/pkg-smoke.mjs",
+)
+
+js_binary(
+    name = "svelte_check",
+    data = [":node_modules"],
+    entry_point = "scripts/bazel/run-svelte-check.mjs",
+)
+
+# Build-time check: building //... type-checks src and test, the Kit 3 witnesses included.
+js_run_binary(
+    name = "typecheck",
+    srcs = TEST_DATA,
+    args = [
+        "--tsconfig",
+        "./tsconfig.json",
+        "--fail-on-warnings",
+    ],
+    stdout = "typecheck.log",
+    tool = ":svelte_check",
+)

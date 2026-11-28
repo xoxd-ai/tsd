@@ -1,0 +1,21 @@
+{
+	"so": {
+		"nav.home": "Bogga hore",
+		"nav.about": "Ku saabsan",
+		"common.asOf": "Laga bilaabo {date}",
+		"common.search": "Raadi",
+		"card.units#one": "{count} guri",
+		"card.units#other": "{count} guri",
+		"error.whereNext": "Isku day {search}, ama ku noqo {home}.",
+		"draft.label": "qabyo mashiin, dib-u-eegis ayaa sugaysa"
+	},
+	"fr": {
+		"nav.about": "À propos",
+		"common.search": "Rechercher {q}"
+	},
+	"ar": {
+		"nav.about": "حول",
+		"common.search": "بحث",
+		"draft.label": "مسودة آلية، بانتظار المراجعة"
+	}
+}

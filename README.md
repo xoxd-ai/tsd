@@ -1,495 +1,242 @@
-# TSd - Next Generation Translation Package for SvelteKit
+# TSd v1
 
-TSd (Translation Service Daemon) is a internationalization solution that extends the ParaglideJS design concept by leveraging functional mapping and monadic composition for optimal tree-shaking and transparent developer experience. Unlike traditional i18n solutions (and paraglide ^w^) that require explicit key management and compile-time transformations, TSd provides a truly transparent translation layer that works seamlessly with SSR, MDsveX, and static site generation paradigms.  We can achieve this with a live Vite plugin that (via http and/or gRPC protocols) can dynamically translate wrapped hardcoded text during runtime.  Furthermore, TSd has pretty slick caching and JIT optimizations, allowing for the composable translations to remain preformat even when scaled to the moon. :)  With this in mind, TSd works with Envoy and k8s friendly environment natively. 
+`@tinyland/tsd` is a typed translation catalogue for SvelteKit, built at
+compile time. It grew out of PHR's catalogue (healthy-neighborhoods
+`src/lib/i18n`) and serves xoxd.ai, PHR and the translator's UI. TSd 0.2.0,
+which translated pages at run time, is in `archive/v0`. Linear: TIN-8889.
 
+| Part | Entry | Holds |
+| --- | --- | --- |
+| Core | `@tinyland/tsd` | `createCatalogue`, translators, review state, locale resolution, paths, pinned day forms, pseudolocales |
+| Kit | `@tinyland/tsd/kit` | `localeHandle`, `localeMatcher`, `localeEntries` |
+| Svelte | `@tinyland/tsd/svelte` | `Bdi`, `LocaleSwitcher`, `i18nContext` |
+| CLI | `tsd draft`, `@tinyland/tsd/cli` | lists missing keys and fills them through a translate provider |
 
-## Project Overview
+Peers: `svelte` ^5.57 and, for the Kit entry, `@sveltejs/kit` ^3.
 
-TSd is part of the Zentaisei/Tinyland ecosystem - a zero-trust, distributed, autonomous system designed for self-healing, self-scaling infrastructure. Within this ecosystem, TSd exemplifies our core principles:
+## Catalogue
 
-- **Monadic Architecture**: All translation operations are wrapped in composable monads (`TranslationMonad<T>`) with `map`, `flatMap`, and `getOrElse` operations, ensuring type safety and error resilience
-- **Functional Mapping**: JIT translation expansion using SHA-256 content-addressed caching, enabling perfect tree-shaking while maintaining runtime flexibility
-- **Zero Configuration**: Simply wrap text in `<Tsd>` components - no keys, no build steps, no configuration files
-- **Multi-Protocol Support**: HTTP/JSON, gRPC-Web, and Kubernetes-native networking with automatic protocol selection
-- **Security, coverage, PBT, TDD, monorepo project structure**:  I know, it is a lot and Nx is kinda crazy but ... talk about reaping the benefits of actual organized, regimented code!
+The source catalogue is English and declared `as const`. Its keys are the
+only keys. Every other locale is a `Partial` of it and falls back to English
+per key.
 
-## Why TSd Solves i18n
+```ts
+import { createCatalogue, LEWISTON_LOCALES } from '@tinyland/tsd';
+import { en } from './messages/en.ts';
+import { so } from './messages/so.ts';
+import soDrafts from './drafts/so.json';
 
-Traditional i18n approaches fail developers by:
-- Requiring manual key management and synchronization
-- Breaking intellisense and type safety
-- Complicating the build process with compile-time transformations
-- Creating friction between development and translation workflows
-
-TSd eliminates these pain points through:
-- **Transparent Operation**: Text wrapped in `<Tsd>` components is automatically translated based on URL locale
-- **Content-Based Addressing**: SHA-256 hashes of normalized text serve as keys, eliminating manual key management
-- **Background Expansion**: Translations are dynamically, JIT generated for supported locales in the background
-- **Perfect Tree-Shaking**: Only used translations are included in production builds through functional mapping
-- **SSR/SSG Compatible**: should work seamlessly with all SvelteKit rendering modes
-
-## Security & Quality Standards
-
-As part of the Zentaisei Tinyland monorepo project, TSd adheres to some pretty stringent security and quality standards:
-
-### Security Measures
-- **Zero Trust**: Every component assumes breach and verifies continuously.  Tinyland is an autonomous, distributed system.  Most of this code is still under my pillow and is constantly evolving. I literally had an actual need for TSd outside of my pet project, so consider this the first baby artifact to make a peek into the real world, outside of tinyland heheheehe
-- **Dependency Forking**: All critical dependencies are forked and built specifically for tinyland. 
-- **Cryptographic Signing**: Package integrity verified through signatures
-- **Container Isolation**: Multi-layer container security with rootless execution (runtime is talos, hypervisors are "tinymachines"; the sum of a my chapel language hypervisor + my QEMU fork called qemUwU, which adds apple silicon metal support and additional options for preempting with rocky 10)
-- **Supply Chain Protection**: Local Verdaccio registry with recursive verification
-
-### Testing Excellence
-- **~85%+ Code Coverage**: Comprehensive unit and integration tests
-- **Property-Based Testing (PBT)**: Automated edge case discovery using fast-check ^w^
-- **End-to-End Testing**: Fully automated, multi-browser, multi-protocol validation ;)
-- **Container Testing**: Full lifecycle testing across all deployment modes
-- **Adoption Story Testing**: Automated testing of user adoption flows (this was more of a lark)
-- **Performance Benchmarks**: Sub-100ms p95 latency requirements
-
-Real-time translation service with LibreTranslate integration, automatic caching, and multi-protocol support.
-
-## Quick Start
-
-### 1. Install
-
-```bash
-npm install @tummycrypt/tsd
-```
-
-### 2. Configure Vite
-
-Create `vite.config.ts`:
-
-```typescript
-import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
-import { tsdVitePlugin } from '@tummycrypt/tsd/vite';
-
-// Configuration
-const DEFAULT_API_KEY = '';
-const apiKey = process.env.VITE_LIBRETRANSLATE_API_KEY || DEFAULT_API_KEY;
-
-export default defineConfig({
-  plugins: [
-    sveltekit(),
-    tsdVitePlugin({
-      translationProvider: {
-        type: 'libretranslate',
-        apiKey,
-        endpoint: process.env.VITE_LIBRETRANSLATE_URL || process.env.LIBRETRANSLATE_URL ? 
-          `${process.env.VITE_LIBRETRANSLATE_URL || process.env.LIBRETRANSLATE_URL}/translate` :
-          'http://localhost:5000/translate',
-      },
-      defaultLocale: 'en', 
-      
-      // we support all libre translate locales
-      supportedLocales: ['en', 'es', 'fr', 'de', 'ja', 'zh'],
-      envoy: {
-        autoDiscover: true,
-        endpoint: process.env.VITE_ENVOY_ENDPOINT || process.env.ENVOY_ENDPOINT,
-        kubernetesNamespace: process.env.K8S_NAMESPACE || 'default',
-        serviceName: process.env.K8S_SERVICE_NAME || 'tsd-service'
-      }
-    })
-  ]
+export const cat = createCatalogue({
+	source: en,
+	sourceLocale: 'en',
+	locales: LEWISTON_LOCALES,
+	messages: { so },
+	drafts: { so: soDrafts },
+	reviewed: { so: ['nav.home'] },
 });
+
+cat.translator('so').t('card.units', { count: 3 });
 ```
 
-### 3. Set Up App Structure
+`t` is typed. An unknown key, a missing placeholder and a count that is not a
+number fail the type check. A plural message is an object of CLDR forms that
+`Intl.PluralRules` picks from on `count`. A fallback message takes the English
+rule, since its words are English. In an RTL locale each interpolated value
+is isolated with U+2068 and U+2069.
 
-#### Create `src/app.html`:
-```html
-<!doctype html>
+`parts(key, params)` returns text parts and `{ slot }` parts for the
+placeholders left unfilled. A page renders a link in place of a slot, so each
+language keeps its own word order.
 
-<!-- update lang tag like this; backwards compatible with paraglide js style lang tag -->
-<html lang="%tsd.lang%">
+## Locales
 
-  <head>
-    <meta charset="utf-8" />
-    <link rel="icon" href="%sveltekit.assets%/favicon.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    %sveltekit.head%
-  </head>
-  <body data-sveltekit-preload-data="hover">
-    <div style="display: contents">%sveltekit.body%</div>
-  </body>
-</html>
-```
+`LEWISTON_LOCALES` holds PHR's six languages and two pseudolocales.
 
-Note: `%tsd.lang%` is replaced with the current locale by the hooks.server.ts.
+| Code | Language | dir | Intl tag |
+| --- | --- | --- | --- |
+| `en` | English | ltr | `en-US` |
+| `so` | Soomaali | ltr | `so` |
+| `fr` | Français | ltr | `fr` |
+| `pt` | Português | ltr | `pt-PT` |
+| `ar` | العربية | rtl | `ar-u-nu-latn` |
+| `es` | Español | ltr | `es-US` |
+| `en-XA` | accented and 35 percent longer, for overflow | ltr | `en-US` |
+| `ar-XB` | each word forced right to left | rtl | `ar-u-nu-latn` |
 
-#### Create `src/hooks.server.ts`:
-```typescript
-import type {Handle} from '@sveltejs/kit';
+Arabic keeps Western digits so numbers match the ids printed beside them.
+Portuguese uses `pt-PT`, whose plural rule gives 0 the plural form.
 
-export const handle: Handle = async ({ event, resolve }) => {
-  if (event.url.pathname === '/') {
-    return new Response(null, {
-      status: 302,
-      headers: { location: '/en/tsd-demo' }
-    });
-  }
+`fmt.date` writes a day from month names and patterns pinned in
+`src/core/format.ts`. It does not read the runtime's date data. Chrome has
+no Somali data, so a day read from its Intl turns English after the page
+loads. `test/format.test.ts` holds each pinned form equal to Node's output.
 
-  const localeOnlyMatch = event.url.pathname.match(/^\/([a-z]{2})\/?$/);
-  if (localeOnlyMatch) {
-    const locale = localeOnlyMatch[1];
-    return new Response(null, {
-      status: 302,
-      headers: { location: `/${locale}/tsd-demo` }
-    });
-  }
+## Review state
 
-  return resolve(event, {
-    transformPageChunk: ({html}) => {
-      // Replace %tsd.lang% with the current locale
-      const locale = event.params.locale || 'en';
-      let modifiedHtml = html.replace(/%tsd\.lang%/g, locale);
-      
-      // In production, inject Envoy configuration
-      if (process.env.NODE_ENV === 'production' && process.env.VITE_ENVOY_ENDPOINT) {
-        const configScript = `<script>window.__TSD_CONFIG__ = { envoy: { endpoint: "${process.env.VITE_ENVOY_ENDPOINT}" } };</script>`;
-        modifiedHtml = modifiedHtml.replace('</head>', `${configScript}</head>`);
-      }
-      
-      return modifiedHtml;
-    }
-  });
-};
-```
+Each string in each locale has a state: `source`, `reviewed`, `draft` or
+`fallback`. A catalogue text is a draft until its key is listed in
+`reviewed`. Every `tsd draft` entry is a draft. A draft whose English source
+has changed since it was written is stale: the English shows until it is
+drafted again.
 
-### 4. Create Route Structure
-
-```
-src/routes/
-├── +layout.svelte
-├── +page.svelte
-└── [locale]/
-    ├── +layout.server.ts
-    ├── +layout.svelte
-    └── tsd-demo/
-        └── +page.svelte
-```
-
-#### Create `src/routes/+layout.svelte`:
 ```svelte
-<script lang="ts">
-  import '../app.css';
-  import type { Snippet } from 'svelte';
-
-  const { children }: { children: Snippet } = $props();
-</script>
-
-<div class="min-h-screen bg-surface-50 dark:bg-surface-900 text-surface-900 dark:text-surface-50">
-  {@render children()}
-</div>
+{@const e = i18n.entry('hero.title')}
+<h1 lang={e.lang}>{e.text}</h1>
+{#if e.state === 'draft'}<small>{i18n.t('tsd.draftLabel')}</small>{/if}
 ```
 
-#### Create `src/routes/+page.svelte`:
-```svelte
-<!-- This page will redirect to user's preferred language -->
-<p>Redirecting...</p>
+Here `tsd.draftLabel` is a key the site defines, such as "machine draft,
+review pending". `cat.coverage(locale)` counts the keys in each state.
+
+## Choosing the locale
+
+`cat.resolveLocale(signals)` reads the signals in the catalogue's `order`.
+The default order is the URL prefix (`/so/about`), then `?lang=`, then the
+`tsd_lang` cookie. An explicit `?lang=` wins over a remembered choice, as
+PHR-I18N-002 has it. `'accept'` adds Accept-Language in q order. PHR passes
+`order: ['query', 'cookie', 'accept']`. A pseudolocale is reachable only
+through `?lang=`, and a cookie does not hide it.
+
+## English-only pages
+
+Some pages stay in English and are linked from every language: hash-locked
+terms and people pages, say. The spec's `englishOnly` predicate names them.
+It gets the path without its locale prefix, query or hash.
+
+```ts
+const cat = createCatalogue({
+	...spec,
+	englishOnly: (path) => path === '/terms' || path.startsWith('/people/'),
+});
+cat.localizePath('/terms', 'so'); // '/terms'
+cat.entries(['/', '/terms']); // '/', '/so', ... '/es', '/terms'
 ```
 
-#### Create `src/routes/[locale]/+layout.server.ts`:
-```typescript
-import type { LayoutServerLoad } from './$types';
-import { error } from '@sveltejs/kit';
+`localizePath` gives every locale the English path, so `chooseLanguage` and
+the switcher return there. `entries` lists that one path, so a prerender
+writes no `/so/terms`. `switcherItems` links every language to the English
+page and sets `englishOnly` on each item, even when the caller passes
+`href`. `LocaleSwitcher` then drops `hreflang` and marks each link
+`data-tsd-english-only`. `localeHandle` keeps `lang="en"` on such a page,
+whatever the prefix, cookie or `?lang=` says.
 
-const supportedLocales = ['en', 'es', 'fr', 'de', 'ja', 'zh'];
+| Helper | Does |
+| --- | --- |
+| `splitPath`, `localizePath` | strip or set a locale prefix. The source locale has none unless `prefixSource` is set. An English-only path keeps the source version |
+| `isEnglishOnly(path)` | whether the spec's `englishOnly` keeps the path, with or without a prefix, in English |
+| `entries(paths)` | every switcher locale's version of each path, for prerendering |
+| `htmlAttrs`, `fillHtml` | `lang` and `dir` for the html element, or the `%lang%` and `%dir%` slots in `app.html` filled |
+| `chooseLanguage`, `returnPath` | a switcher POST: the locale and a same-origin path to return to |
 
-export const load: LayoutServerLoad = async ({ params }) => {
-  const { locale } = params;
-  
-  // Validate locale
-  if (!supportedLocales.includes(locale)) {
-    // Return a 404 error for unsupported locales instead of redirect
-    throw error(404, 'Locale not supported');
-  }
-  
-  return {
-    locale
-  };
-};
+In SvelteKit 3:
+
+```ts
+// src/hooks.server.ts
+export const handle: Handle = localeHandle(cat);
+// src/params.ts
+export const params = defineParams({ lang: localeMatcher(cat) });
+// src/routes/[[lang=lang]]/+layout.ts
+export const prerender = true;
+export const entries = () => localeEntries(cat);
 ```
 
-#### Create `src/routes/[locale]/+layout.svelte`:
-```svelte
-<script lang="ts">
-  import { setLocale } from '@tummycrypt/tsd/svelte';
-  import { page } from '$app/stores';
-  import type { Snippet } from 'svelte';
+`localeHandle` sets `event.locals.locale` and fills `<html lang="%lang%"
+dir="%dir%"`. During prerendering it reads the path only, because Kit forbids
+`url.searchParams` there.
 
-  // Use Svelte 5 $props() as required by SPEC
-  const { data, children }: { data: { locale: string }, children: Snippet } = $props();
+## Components
 
-  // Use Svelte 5 $effect for reactivity
-  $effect(() => {
-    if (data.locale) {
-      setLocale(data.locale);
-    }
-  });
+`Bdi` wraps a data value, such as an address or an account id, so its own
+direction cannot reorder the sentence around it. Data values are never
+translated.
 
-  // Also react to page changes
-  $effect(() => {
-    if ($page.params.locale) {
-      setLocale($page.params.locale);
-    }
-  });
-</script>
+`LocaleSwitcher` takes `items` from `switcherItems(cat, locale, { path, mark })`.
+Each language shows in its own name and direction. A draft language carries
+its mark, worded in that language. `mode="link"` links each language's
+version of the page, for a prerendered site. `mode="form"` posts to `action`,
+so it works without JavaScript. It ships no CSS. Style it through `class` and
+the `data-tsd-*` attributes, and hide `[data-tsd-label]` visually.
 
-{@render children()}
+## tsd draft
+
+```sh
+tsd draft --list                       # gaps per locale, writes nothing
+tsd draft --check                      # the same, exit 1 while any gap remains
+TSD_TRANSLATE_URL=https://.../v1/translate tsd draft --locale so,fr
+tsd draft --provider file --file translations.json
 ```
 
-#### Create `src/routes/[locale]/tsd-demo/+page.svelte`:
-```svelte
-<script lang="ts">
-  import { Tsd, setLocale, localeStore } from '@tummycrypt/tsd/svelte';
-  import { onMount, onDestroy } from 'svelte';
-  import { goto } from '$app/navigation';
-  import type { Locale } from '@tummycrypt/tsd';
+The config is `tsd.config.ts`, `.mjs` or `.js`. Its default export names
+`source`, `sourceLocale`, `locales`, `messages`, `reviewed`, an optional
+`glossary` and the `drafts` folder. A gap is a key missing from a locale, or a
+draft whose source changed. The command fills gaps and writes
+`<drafts>/<locale>.json` (`tsd: "drafts/1"`). Each entry keeps its text, the
+source it translates, the provider and the time, with `state: "draft"`.
 
-  const { data } = $props<{ data: { locale: string } }>();
+A translation that is empty, or whose placeholders differ from its source, is
+refused and reported, and the run exits 1. So is a key whose request failed:
+an HTTP error, a bad reply or the 120 second limit for one text, polling
+included. The other keys of that locale are still drafted and written. A
+plural message is drafted for each of the target's CLDR categories from the
+matching English form. English has only `one` and `other`, so the four other
+Arabic forms all start from the English `other` text and carry the same
+machine draft until a reviewer splits them. `--batch` sets the items per
+provider call. translate-refine still sends one text per request.
 
-  let currentLocale = $state(data.locale as Locale);
-  let isNavigating = $state(false);
-  
-  // Supported languages for the demo
-  const languages: Array<{ code: Locale; name: string; rtl?: boolean }> = [
-    { code: 'en', name: 'English' },
-    { code: 'es', name: 'Español' },
-    { code: 'fr', name: 'Français' },
-    { code: 'de', name: 'Deutsch' },
-    { code: 'ja', name: '日本語' },
-    { code: 'zh', name: '中文' },
-    { code: 'ar', name: 'العربية', rtl: true },
-  ];
+| Provider | Reads |
+| --- | --- |
+| `translate-refine` (default) | the TIN-8889 lane 4 entry: `POST {source, target, text, glossary, wait_ms}`, then `GET <endpoint>/<request_id>` while pending. The URL comes from `--endpoint` or `TSD_TRANSLATE_URL`, a bearer from `TSD_TRANSLATE_BEARER` |
+| `file` | `{ "<locale>": { "<key or key#form>": "text" } }` |
 
-  // Track cleanup functions
-  let cleanupFunctions: (() => void)[] = [];
+## Build and test
 
-  onMount(() => {
-    try {
-      // Subscribe to locale store
-      const unsubscribe = localeStore.subscribe((locale) => {
-        currentLocale = locale;
-      });
-      cleanupFunctions.push(unsubscribe);
-    } catch (error) {
-      console.error('[TSD Demo] Error in onMount:', error);
-    }
-  });
+Bazel 8 with Bzlmod, rules_js and aspect_rules_ts. Every module comes from
+the Bazel Central Registry.
 
-  onDestroy(() => {
-    try {
-      // Clean up all tracked functions
-      cleanupFunctions.forEach(cleanup => cleanup());
-      cleanupFunctions = [];
-    } catch (error) {
-      console.warn('[TSD Demo] Error in onDestroy:', error);
-    }
-  });
-
-  // Switch locale and navigate
-  const switchLocale = async (locale: Locale) => {
-    if (locale === currentLocale || isNavigating) return;
-    
-    try {
-      isNavigating = true;
-      setLocale(locale);
-      
-      // Navigate to the new locale URL
-      const currentPath = window.location.pathname.split('/').slice(2).join('/');
-      await goto(`/${locale}/${currentPath || 'tsd-demo'}`);
-    } catch (error) {
-      console.error('[TSD Demo] Error switching locale:', error);
-    } finally {
-      isNavigating = false;
-    }
-  };
-</script>
-
-<div class="container mx-auto px-4 py-8 max-w-6xl">
-  <!-- Header -->
-  <header class="mb-8">
-    <h1 class="text-4xl font-bold">
-      <Tsd>TSd Translation Demo</Tsd>
-    </h1>
-  </header>
-
-  <!-- Language Selector Navigation -->
-  <nav class="mb-8">
-    <div class="flex flex-wrap gap-2">
-      {#each languages.slice(0, 6) as lang}
-        <button
-          onclick={() => switchLocale(lang.code)}
-          class="px-4 py-2 rounded-lg font-medium transition-all duration-200
-            {currentLocale === lang.code 
-              ? 'bg-primary-500 text-white shadow-md' 
-              : 'bg-surface-100 dark:bg-surface-800 hover:bg-surface-200 dark:hover:bg-surface-700'}"
-          disabled={isNavigating}
-          data-locale={lang.code}
-        >
-          {lang.name}
-        </button>
-      {/each}
-    </div>
-  </nav>
-
-  <!-- Main Translation Interface -->
-  <main class="grid lg:grid-cols-2 gap-8">
-    <!-- Translation Input Section -->
-    <section class="bg-white dark:bg-surface-800 rounded-xl shadow-lg p-6">
-      <h2 class="text-2xl font-semibold mb-4">
-        <Tsd>Translation Input</Tsd>
-      </h2>
-      
-      <div class="space-y-4">
-        <!-- Source Language Display -->
-        <div class="flex items-center justify-between text-sm">
-          <span class="text-surface-600 dark:text-surface-400">
-            <Tsd>From:</Tsd>
-          </span>
-          <span class="font-medium">{languages.find(l => l.code === currentLocale)?.name || currentLocale}</span>
-        </div>
-        
-        <p>
-          <Tsd>This text will be automatically translated based on the current locale.</Tsd>
-        </p>
-      </div>
-    </section>
-  </main>
-</div>
+```sh
+bazel build //:pkg      # the npm package
+bazel test //...        # vitest, the package smoke test, the type check
 ```
 
-## Development
+A consumer links the package with `bazel_dep(name = "tsd", version = "1.0.0")`
+and `npm_link_package(name = "node_modules/@tinyland/tsd", src = "@tsd//:pkg")`.
+The module has no registry entry, so the consumer pins a commit of this
+repository:
 
-### Start LibreTranslate
-
-```bash
-# Using Podman Compose
-podman-compose -f podman-compose-simple.yml up -d
-
-# Or using Docker Compose
-docker compose -f docker-compose.simple.yml up -d
-
-# Start your app
-npm run dev
+```starlark
+git_override(
+    module_name = "tsd",
+    remote = "https://github.com/xoxd-ai/tsd.git",
+    commit = "<a full commit sha on main>",
+)
 ```
 
-### Available Container Stacks
+A pnpm app takes the package as a git dependency pinned to a commit. The
+repository is public, so `pnpm install --frozen-lockfile` fetches it with no
+credential and runs no build:
 
-```bash
-# Simple (LibreTranslate only)
-podman-compose -f podman-compose-simple.yml up
-
-# gRPC mode (with Envoy proxy demo)
-podman-compose -f podman-compose-grpc.yml up
-
-# Full stack (all services demo)
-podman-compose -f podman-compose-full.yml up
-
-# Production (with Caddy + SSL demo)
-podman-compose -f podman-compose-production.yml up
+```json
+"dependencies": { "@tinyland/tsd": "github:xoxd-ai/tsd#<a full commit sha>" }
 ```
 
-## Key Implementation Details
+The built package is committed in `dist/`, so the dependency needs no Bazel.
+`bazel test //:dist_test` fails while `dist/` differs from the build of
+`src/`. `bazel run //:write_dist` rewrites it and clears every execute bit,
+so run `chmod +x dist/cli/main.js` after it. Git keeps that bit, so
+`./dist/cli/main.js` runs from a checkout. Bazel copies sources into its
+sandbox with the bit set, so `dist_test` cannot check it.
 
+`compat/phr/run.sh` runs PHR's own i18n tests with PHR's core files replaced
+by the shims in `compat/phr/shims`, which re-export this package. It covers
+`src/lib/i18n/i18n.test.ts` and `msg.test.ts` only. PHR parity beyond those
+two files is unproven. These have not run against the package:
+`src/lib/registration/i18n.test.ts`, `src/lib/report/i18n-coded.test.ts`,
+`src/lib/ui/nav.test.ts`, the other suites that use the i18n layer, and the
+PHR build. PHR's `LocaleSwitcher.svelte`, `Bdi.svelte`, `index.ts` and
+`template-scan.ts` have no shim. A migration replaces them with the package's
+components, or keeps them and checks them by hand.
 
-### Import Paths
-In development: `@tinyland/tsd/svelte`  
-When published: `@tummycrypt/tsd/svelte`
-
-## Translation Cache
-
-TSd automatically caches translations:
-
-- **Location**: `.tsd-cache/` directory in your project root
-- **Key Format**: SHA-256 hash of normalized text + locale
-- **Persistence**: Survives development restarts
-- **Background Expansion**: Automatically translates to all supported locales
-
-## Testing with Nx
-
-```bash
-# Unit tests
-nx test tsd
-
-# E2E tests
-nx test:e2e tsd
-
-# Property-based tests
-nx eval:pbt tsd
-
-# Full evaluation suite
-nx eval:full tsd
-
-# Container tests
-nx eval:container tsd
-
-# CI-optimized tests
-nx eval:ci tsd
-```
-
-## Environment Variables
-
-```bash
-# LibreTranslate settings
-VITE_LIBRETRANSLATE_API_KEY=your-api-key
-VITE_LIBRETRANSLATE_URL=http://localhost:5000
-
-# Envoy proxy (for gRPC mode)
-VITE_ENVOY_ENDPOINT=http://localhost:8080
-
-# Kubernetes settings
-K8S_NAMESPACE=default
-K8S_SERVICE_NAME=tsd-service
-```
-
-## Nx Commands Reference
-
-```
-
-### Testing
-```bash
-nx test tsd               # Run unit tests
-nx test:e2e tsd          # Run E2E tests
-nx test:http tsd         # Test HTTP protocol
-nx test:grpc tsd         # Test gRPC protocol
-nx test:coverage tsd     # Run tests with coverage
-```
-
-### Tinyland monorepo evaluation suites for TSd
-```bash
-nx eval:full tsd         # Full evaluation suite
-nx eval:quick tsd        # Quick evaluation
-nx eval:pbt tsd          # Property-based testing
-nx eval:container tsd    # Container testing
-nx eval:adoption tsd     # User adoption testing
-nx eval:ci tsd           # CI-optimized tests
-```
-
-### Utilities
-```bash
-nx compile-proto tsd     # Compile protobuf files
-nx start:grpc tsd        # Start gRPC server
-nx doctor tsd            # Check system requirements
-nx check-podman tsd      # Verify Podman setup
-nx lint tsd              # Lint the code
-```
-
-## Features
-
-- **Automatic Translation**: Wrap text in `<Tsd>` component
-- **URL-based Locales**: Routes like `/en/`, `/es/`, `/fr/`
-- **Svelte 5 Runes**: Uses `$props`, `$state`, `$effect`, `$derived`
-- **Persistent Cache**: Reduces API calls
-- **Multi-Protocol**: HTTP, gRPC-Web, kubernetes native networking support
-- **Real-time Updates**: Live translation updates w/ SSE
-- **Container Ready**: Podman/Docker compose configurations
-- **Production Ready**: SSL, monitoring, health checks
-- **85% + coverage and extensive full lifecycle (and adoption story!) testing**: not a just a stub or an idea
-
-## Contributing to TSd - not quite ready yet
-
-*This is mostly a tinyland intranet project.  gonna need to adapt stuff or spin out TSd completely to make PRs a reasonable ask for git nomads ready to fix my shitty package*
+One behaviour differs from PHR. A plural message that falls back to English
+picks its form with the English rule. PHR used the target's rule, so for
+Arabic with count 0 it showed `en.zero ?? en.other`. TSd shows the English
+form for 0, `other`. No compat test catches this.

@@ -168,7 +168,7 @@ export const EvictionPolicies = {
   },
 
   /**
-   * Least Frequently Used
+   * Least Often Used
    */
   LFU: {
     shouldEvict: (entry: CacheEntry<any>, cacheSize: number, maxSize: number) => {

@@ -1,0 +1,13 @@
+# Bazel 8 with Bzlmod. Every module tsd uses is on the Bazel Central Registry.
+startup --max_idle_secs=120
+common --enable_bzlmod
+common --registry=https://bcr.bazel.build
+
+test --test_output=errors
+
+# aspect_rules_ts: tsc type-checks and emits; a type error fails the build.
+common --@aspect_rules_ts//ts:skipLibCheck=always
+common --@aspect_rules_ts//ts:default_to_tsc_transpiler
+
+# GloriousFlywheel cache settings come from the environment only.
+try-import %workspace%/.bazelrc.flywheel
