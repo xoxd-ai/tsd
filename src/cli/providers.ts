@@ -156,6 +156,9 @@ export async function fileProvider(path: string): Promise<TranslateProvider> {
 		name: 'file',
 		async translate(req) {
 			const mine = data[req.target] ?? {};
+			// A locale entry that is not an object of texts fails every batch for that locale.
+			if (typeof mine !== 'object' || Array.isArray(mine))
+				throw new Error(`${path}: "${req.target}" is not an object of texts`);
 			const texts = new Map<string, string>();
 			for (const { id } of req.items) {
 				const v = mine[id];

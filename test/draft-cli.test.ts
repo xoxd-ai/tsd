@@ -209,6 +209,25 @@ describe('tsd draft', () => {
 		expect(b.err.join('')).toContain('connection refused');
 	});
 
+	it('TSD-046 a provider whose translate() rejects fails only its own batches; the other locale is still drafted', async () => {
+		const dir = app();
+		const file = path.join(dir, 'translations.json');
+		const data = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+		writeFileSync(file, JSON.stringify({ ...data, fr: 'not an object' }));
+		const a = io(dir);
+		expect(await runDraft(['--provider', 'file', '--file', 'translations.json', '--locale', 'so,fr', '--batch', '1'], a.io)).toBe(1);
+		const err = a.err.join('');
+		const failed = err.split('\n').filter((line) => line.startsWith('fr\t1 items: file failed: '));
+		// fr has two missing keys, one batch each; both batches reject and both are reported.
+		expect(failed).toHaveLength(2);
+		expect(failed[0]).toContain('"fr" is not an object of texts');
+		expect(err).toContain('fr\tnav.about: no usable translation');
+		expect(a.out.join('')).toContain('so\t7 drafted');
+		expect(a.out.join('')).toContain('fr\t0 drafted');
+		expect(drafts(dir, 'so').entries['nav.home']).toMatchObject({ text: 'Bogga hore', state: 'draft' });
+		expect(existsSync(path.join(dir, 'drafts', 'fr.json'))).toBe(false);
+	});
+
 	// Bazel sets TSD_CLI_BIN to the tsc output; a bare vitest run has no build to spawn.
 	it.skipIf(!process.env.TSD_CLI_BIN)('TSD-044 the built bin runs under Node with a TypeScript config', () => {
 		const bin = process.env.TSD_CLI_BIN!;
