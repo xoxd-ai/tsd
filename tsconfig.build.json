@@ -13,7 +13,7 @@
     "isolatedModules": true,
     "declaration": true,
     "rootDir": "src",
-    "outDir": "dist",
+    "outDir": "build",
     "types": ["node"]
   },
   "include": ["src/index.ts", "src/core/*.ts", "src/kit/*.ts", "src/cli/*.ts"]

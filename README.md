@@ -220,7 +220,7 @@ credential and runs no build:
 ```
 
 The built package is committed in `dist/`, so the dependency needs no Bazel.
-`bazel test //:write_dist_test` fails while `dist/` differs from the build of
+`bazel test //:dist_test` fails while `dist/` differs from the build of
 `src/`. `bazel run //:write_dist` rewrites it.
 
 `compat/phr/run.sh` runs PHR's own i18n tests with PHR's core files replaced
