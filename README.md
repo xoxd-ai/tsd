@@ -1,18 +1,58 @@
 # TSd v1
 
-`@tinyland/tsd` is a typed translation catalogue for SvelteKit, built at
-compile time. It grew out of PHR's catalogue (healthy-neighborhoods
-`src/lib/i18n`) and serves xoxd.ai, PHR and the translator's UI. TSd 0.2.0,
+`@tinyland/tsd` is a typed translation catalogue, built at compile time,
+with helpers for SvelteKit and components for Svelte. It grew out of PHR's
+catalogue (healthy-neighborhoods `src/lib/i18n`) and serves xoxd.ai, PHR and the translator's UI. TSd 0.2.0,
 which translated pages at run time, is in `archive/v0`. Linear: TIN-8889.
 
-| Part | Entry | Holds |
-| --- | --- | --- |
-| Core | `@tinyland/tsd` | `createCatalogue`, translators, review state, locale resolution, paths, pinned day forms, pseudolocales |
-| Kit | `@tinyland/tsd/kit` | `localeHandle`, `localeMatcher`, `localeEntries` |
-| Svelte | `@tinyland/tsd/svelte` | `Bdi`, `LocaleSwitcher`, `i18nContext` |
-| CLI | `tsd draft`, `@tinyland/tsd/cli` | lists missing keys and fills them through a translate provider |
+| Part | Entry | Holds | Needs |
+| --- | --- | --- | --- |
+| Core | `@tinyland/tsd/core` | `createCatalogue`, the typed `t()`, plurals, `parts()`, review state, locale resolution, paths, the locale table with `dir`, pinned day forms and month names, pseudolocales | nothing |
+| Root | `@tinyland/tsd` | the same exports as the core | nothing |
+| Kit | `@tinyland/tsd/kit` | `localeHandle`, `localeMatcher`, `localeEntries` | nothing at run time. Its types fit `@sveltejs/kit` ^3 |
+| Svelte | `@tinyland/tsd/svelte` | `Bdi`, `LocaleSwitcher`, `i18nContext` | the `svelte` ^5.57 peer |
+| CLI | `tsd draft`, `@tinyland/tsd/cli` | lists missing keys and fills them through a translate provider | Node |
 
-Peers: `svelte` ^5.57 and, for the Kit entry, `@sveltejs/kit` ^3.
+## Entries
+
+A server or a worker imports `@tinyland/tsd/core`. Its import graph stays
+inside `src/core`: `test/core-graph.test.ts` resolves every import reachable
+from the entry, in `src/` and in the committed `dist/`, and fails if one
+leaves that folder. `//:core_pkg_test` loads the core, the root, the Kit
+helpers and the draft command from a `node_modules` that holds this package
+and no other.
+
+The package root re-exports the core. An existing `import ... from
+'@tinyland/tsd'` keeps working and gets the same objects. New server code
+names `/core`, so the import says what it depends on.
+
+`package.json` declares one peer, `svelte` ^5.57, for the Svelte entry. It
+declares no dependency. Version 1.0.0 also declared `@sveltejs/kit` as an
+optional peer. No file here imports Kit, so 1.1.0 drops it.
+
+A package's peers apply to every entry. pnpm links a resolved peer as a
+dependency of the package. So `pnpm install --prod`, in an app that holds
+svelte as a dev dependency, installs svelte for the server too. PHR's image
+check PHR-DEPLOY-013 refused that tree. An app that ships a server tree
+removes the link with one override in `pnpm-workspace.yaml`:
+
+```yaml
+overrides:
+  '@tinyland/tsd>svelte': '-'
+```
+
+| Manifest of this package | Override | Production tree, svelte a dev dependency of the app |
+| --- | --- | --- |
+| `svelte` a peer | none | svelte and its dependencies |
+| `svelte` an optional peer | none | the same |
+| `svelte` an optional peer | `'-'` | the same: pnpm keeps an optional peer |
+| `svelte` a peer | `'-'` | `@tinyland/tsd` alone |
+
+pnpm 10.13.1 and 11.27.0 both gave these rows on 2026-12-01, in a scratch
+app with one other dependency. That is why the peer is required and Kit is
+not declared. With the override the Svelte entry still compiles in the app:
+Vite resolves `svelte` to the app's copy, and pnpm's default hoisting does
+the same for Node and for type checks.
 
 ## Catalogue
 
@@ -195,10 +235,10 @@ the Bazel Central Registry.
 
 ```sh
 bazel build //:pkg      # the npm package
-bazel test //...        # vitest, the package smoke test, the type check
+bazel test //...        # vitest, the two package smoke tests, the type check
 ```
 
-A consumer links the package with `bazel_dep(name = "tsd", version = "1.0.0")`
+A consumer links the package with `bazel_dep(name = "tsd", version = "1.1.0")`
 and `npm_link_package(name = "node_modules/@tinyland/tsd", src = "@tsd//:pkg")`.
 The module has no registry entry, so the consumer pins a commit of this
 repository:
@@ -227,7 +267,8 @@ so run `chmod +x dist/cli/main.js` after it. Git keeps that bit, so
 sandbox with the bit set, so `dist_test` cannot check it.
 
 `compat/phr/run.sh` runs PHR's own i18n tests with PHR's core files replaced
-by the shims in `compat/phr/shims`, which re-export this package. It covers
+by the shims in `compat/phr/shims`, which re-export `@tinyland/tsd/core`.
+Only `context.ts` imports the Svelte entry. It covers
 `src/lib/i18n/i18n.test.ts` and `msg.test.ts` only. PHR parity beyond those
 two files is unproven. These have not run against the package:
 `src/lib/registration/i18n.test.ts`, `src/lib/report/i18n-coded.test.ts`,

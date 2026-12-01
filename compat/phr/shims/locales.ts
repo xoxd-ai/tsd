@@ -1,5 +1,5 @@
-// PHR's locales.ts over @tinyland/tsd (TIN-8889): the same names, TSd's Lewiston table.
-import { LEWISTON_LOCALES, type Dir, type LocaleInfo } from '@tinyland/tsd';
+// PHR's locales.ts over @tinyland/tsd/core (TIN-8889): the same names, TSd's Lewiston table.
+import { LEWISTON_LOCALES, type Dir, type LocaleInfo } from '@tinyland/tsd/core';
 
 export type { Dir, LocaleInfo };
 export const LOCALES = LEWISTON_LOCALES;

@@ -1,8 +1,8 @@
 # tsd: TSd v1 (TIN-8889). Bazel only.
 #
 #   bazel build //:pkg          the npm_package a consumer links as @tinyland/tsd
-#   bazel test //...            vitest (fallback, plurals, RTL, resolution, review state, tsd draft),
-#                               the package smoke test and the version check
+#   bazel test //...            vitest (fallback, plurals, RTL, resolution, review state, tsd draft,
+#                               the core import graph), the two package smoke tests and the version check
 #   bazel build //:typecheck    svelte-check over src/ and test/ (built by //... too)
 #   bazel run //:write_dist     rewrites the committed dist/ from //:lib and //:svelte_dist;
 #                               bazel test //:dist_test fails while the committed dist/ differs
@@ -89,7 +89,7 @@ npm_package(
     ],
     package = "@tinyland/tsd",
     replace_prefixes = {"build/": "dist/"},
-    version = "1.0.0",
+    version = "1.1.0",
 )
 
 # dist/ is committed so a pnpm git dependency (github:xoxd-ai/tsd#<sha>) installs
@@ -128,7 +128,11 @@ TEST_DATA = [
     "vitest.config.ts",
     ":lib",
     ":node_modules",
-] + TS_SRCS + SVELTE_SRCS + glob(["test/**"])
+] + TS_SRCS + SVELTE_SRCS + glob([
+    "test/**",
+    # test/core-graph.test.ts walks the committed dist/ as well as src/.
+    "dist/**",
+])
 
 vitest_bin.vitest_test(
     name = "test",
@@ -155,6 +159,14 @@ js_test(
         ":node_modules/svelte",
     ],
     entry_point = "scripts/bazel/pkg-smoke.mjs",
+)
+
+# The package as a server sees it: no svelte and no Kit in node_modules, and the
+# core, the root, the Kit helpers and the draft command still load.
+js_test(
+    name = "core_pkg_test",
+    data = [":node_modules/@tinyland/tsd"],
+    entry_point = "scripts/bazel/core-only-smoke.mjs",
 )
 
 js_binary(

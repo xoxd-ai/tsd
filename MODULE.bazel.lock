@@ -185,9 +185,9 @@
     "@@aspect_rules_ts+//ts:extensions.bzl%ext": {
       "general": {
         "bzlTransitiveDigest": "kpFi+ae3stSvLHgS7Fiwn/tb3J3dDqMOi1EP3tJ/TKY=",
-        "usagesDigest": "yTaalNqBHzeZyMIg+3urZW6arrE7CBJvPDp2J7AAGLc=",
+        "usagesDigest": "34J7l7+0bL9RXX6UcvW+y8sztBKlJdP7HceTWmEzDsw=",
         "recordedFileInputs": {
-          "@@//package.json": "d4f444b3284ef03f5871ca37c90e2f5efad68c3af2e3f5a9b0ad0bcbf68ae33b"
+          "@@//package.json": "6b5fb1bf326115d309e8e08f6f082c7e8638337ff83a9aebd7f03d9ebb90b855"
         },
         "recordedDirentsInputs": {},
         "envVariables": {},
@@ -318,7 +318,7 @@
     "@@rules_nodejs+//nodejs:extensions.bzl%node": {
       "general": {
         "bzlTransitiveDigest": "4pUxCNc22K4I+6+4Nxu52Hur12tFRfa1JMsN5mdDv60=",
-        "usagesDigest": "3WkbgB4IgC6mNtOMPdPZhZ/Lji4gzIOqKeS2F09s5xE=",
+        "usagesDigest": "/mHOBtu02nf6c/gGwRvdJS5AycHIuN2KPnSzvCRGWVg=",
         "recordedFileInputs": {},
         "recordedDirentsInputs": {},
         "envVariables": {},
