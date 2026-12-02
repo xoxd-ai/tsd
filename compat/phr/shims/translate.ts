@@ -1,4 +1,4 @@
-// PHR's translate.ts over @tinyland/tsd (TIN-8889). PHR keeps its own order:
+// PHR's translate.ts over @tinyland/tsd/core (TIN-8889). PHR keeps its own order:
 // ?lang=, then the phr_lang cookie, then Accept-Language.
 import {
 	createCatalogue,
@@ -7,7 +7,7 @@ import {
 	type Part,
 	type TArgs as TsdTArgs,
 	type Translator as TsdTranslator,
-} from '@tinyland/tsd';
+} from '@tinyland/tsd/core';
 import { ar } from './messages/ar.ts';
 import { en, type MessageKey } from './messages/en.ts';
 import { es } from './messages/es.ts';

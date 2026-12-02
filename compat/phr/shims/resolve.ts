@@ -1,5 +1,5 @@
-// PHR's resolve.ts over @tinyland/tsd (TIN-8889).
-import { parseAcceptLanguage } from '@tinyland/tsd';
+// PHR's resolve.ts over @tinyland/tsd/core (TIN-8889).
+import { parseAcceptLanguage } from '@tinyland/tsd/core';
 import type { Locale } from './locales.ts';
 import { catalogue } from './translate.ts';
 

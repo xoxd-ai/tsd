@@ -1,5 +1,5 @@
-// PHR's context.ts over @tinyland/tsd (TIN-8889). PHR adds msg() for its coded messages.
-import type { I18n as TsdI18n } from '@tinyland/tsd';
+// PHR's context.ts over @tinyland/tsd/core (TIN-8889). PHR adds msg() for its coded messages.
+import type { I18n as TsdI18n } from '@tinyland/tsd/core';
 import { i18nContext } from '@tinyland/tsd/svelte/context';
 import { DEFAULT_LOCALE, type Locale } from './locales.ts';
 import type { en } from './messages/en.ts';

@@ -1,9 +1,11 @@
 """
-tsd: TSd v1, a typed compile-time translation catalogue for SvelteKit (TIN-8889).
+tsd: TSd v1, a typed compile-time translation catalogue (TIN-8889). The package
+has a core entry with no dependency (@tinyland/tsd/core), SvelteKit helpers
+(/kit) and Svelte components (/svelte). Its one npm peer is svelte.
 
 Consumed as
 
-  bazel_dep(name = "tsd", version = "1.0.0")
+  bazel_dep(name = "tsd", version = "1.1.0")
   npm_link_package(name = "node_modules/@tinyland/tsd", src = "@tsd//:pkg")
 
 MODULE.bazel is the only version site. test/version.test.ts holds package.json to it.
@@ -11,7 +13,7 @@ MODULE.bazel is the only version site. test/version.test.ts holds package.json t
 
 module(
     name = "tsd",
-    version = "1.0.0",
+    version = "1.1.0",
     compatibility_level = 1,
 )
 
