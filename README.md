@@ -249,19 +249,23 @@ in its `package.json` and run `pnpm install` to relock. xoxd.ai's
 `scripts/check-bazel-npm-pin-parity.mjs` requires that specifier and forbids
 Bazel from also linking tsd.
 
-A future Bazel consumer links the package with
-`bazel_dep(name = "tsd", version = "1.1.0")` and
-`npm_link_package(name = "node_modules/@tinyland/tsd", src = "@tsd//:pkg")`.
-Until the module has a registry entry, that consumer pins a commit of this
-repository:
+The package has two install paths, and both work today. A pnpm app pins a
+commit of this repository, as the two consumers do. A Bazel module takes
+tsd 1.1.0 from the xoxd-ai registry, listed there since registry commit
+`56a4cc0`. Its `.bazelrc` puts that registry before the Bazel Central
+Registry:
 
 ```starlark
-git_override(
-    module_name = "tsd",
-    remote = "https://github.com/xoxd-ai/tsd.git",
-    commit = "<a full commit sha on main>",
-)
+bazel_dep(name = "tsd", version = "1.1.0")  # MODULE.bazel
 ```
+
+```sh
+common --registry=https://raw.githubusercontent.com/xoxd-ai/bazel-registry/56a4cc008848c09f585a5d228bfa7f0e60a47883
+common --registry=https://bcr.bazel.build
+```
+
+A BUILD file then links the package with
+`npm_link_package(name = "node_modules/@tinyland/tsd", src = "@tsd//:pkg")`.
 
 A pnpm app takes the package as a git dependency pinned to a commit. The
 repository is public, so `pnpm install --frozen-lockfile` fetches it with no
