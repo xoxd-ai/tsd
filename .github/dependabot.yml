@@ -1,0 +1,20 @@
+# Dependabot config for xoxd-ai/tsd. TIN-9251.
+#
+# archive/v0 is not built, tested, packed or shipped. Bazel ignores it,
+# the pnpm workspace lists only the root and the release archive leaves it out.
+# This entry stops bot pull requests for that folder:
+#   open-pull-requests-limit 0 stops version update pull requests.
+#   ignore of every dependency also stops security update pull requests,
+#   because ignore applies to both kinds of update.
+#
+# The repository root has no entry here on purpose. Its security updates
+# keep running from the repository setting, as before this file existed.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/archive/v0"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
