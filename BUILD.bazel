@@ -144,7 +144,9 @@ js_test(
 )
 
 TEST_DATA = [
+    ".github/lanes.json",
     "BUILD.bazel",
+    "Justfile",
     "MODULE.bazel",
     "package.json",
     "svelte.config.js",

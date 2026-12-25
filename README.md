@@ -234,13 +234,17 @@ Bazel 9.2.0 with Bzlmod, rules_js and aspect_rules_ts. Every module comes from
 the Bazel Central Registry.
 
 ```sh
-bazel build //:pkg      # the npm package
-bazel test //...        # vitest, the two package smoke tests, the type check
+just test               # ask GF for every row of .github/lanes.json
+just test //:test       # ask for the targets a row names
 ```
 
-GloriousFlywheel runs the same targets for every pushed head and every open
-pull request, as the rows of `.github/lanes.json`. Each row posts one check
-run from the `gf-xoxd-ai` App. There is no GitHub Actions workflow.
+`just test` runs `gf-test -rows-only` from GloriousFlywheel. It sends the
+work tree and asks the GF cell for the rows. Nothing builds on this host.
+GloriousFlywheel runs the same rows for every pushed head and every open
+pull request, so whichever asks second gets the stored result. Each row
+posts one check run from the `gf-xoxd-ai` App. There is no GitHub Actions
+workflow. `just test-local` runs the same targets with `bazel --batch` on
+this host. It is local and non-qualifying.
 `docs/RELEASE.md` holds the steps that release a version.
 
 Both consumers today, latranslate and xoxd.ai, take the package as a pnpm
