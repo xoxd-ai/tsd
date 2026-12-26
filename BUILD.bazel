@@ -1,11 +1,15 @@
 # tsd: TSd v1 (TIN-8889). Bazel only.
 #
-#   bazel build //:pkg          the npm_package a consumer links as @tinyland/tsd
-#   bazel test //...            vitest (fallback, plurals, RTL, resolution, review state, tsd draft,
-#                               the core import graph), the two package smoke tests and the version check
-#   bazel build //:typecheck    svelte-check over src/ and test/ (built by //... too)
-#   bazel run //:write_dist     rewrites the committed dist/ from //:lib and //:svelte_dist;
-#                               bazel test //:dist_test fails while the committed dist/ differs
+#   just test                   asks the GF cell for the rows of .github/lanes.json; nothing builds here
+#   just test-local             the same targets with bazel --batch on this host, non-qualifying
+#
+#   //:pkg                      the npm_package a consumer links as @tinyland/tsd
+#   //:test                     vitest (fallback, plurals, RTL, resolution, review state, tsd draft,
+#                               the core import graph, the Justfile); //:pkg_test and //:core_pkg_test
+#                               are the two package smoke tests
+#   //:typecheck                svelte-check over src/ and test/
+#   //:write_dist               rewrites the committed dist/ from //:lib and //:svelte_dist;
+#                               //:dist_test fails while the committed dist/ differs
 load("@aspect_bazel_lib//lib:copy_file.bzl", "copy_file")
 load("@aspect_bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("@aspect_bazel_lib//lib:write_source_files.bzl", "write_source_files")
@@ -166,7 +170,12 @@ vitest_bin.vitest_test(
         "--config",
         "$(rootpath vitest.config.ts)",
     ],
-    data = TEST_DATA + ["build/cli/main.js"],
+    # test/justfile.test.ts reads these two. They stay out of TEST_DATA, the srcs of //:typecheck.
+    data = TEST_DATA + [
+        ".github/lanes.json",
+        "Justfile",
+        "build/cli/main.js",
+    ],
     env = {"TSD_CLI_BIN": "$(rootpath build/cli/main.js)"},
 )
 
